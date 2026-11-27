@@ -1,0 +1,30 @@
+{
+    "evaluation_protocol": "Geographic Hold-Out Cross-Validation",
+    "train_catchments": [
+        "A_Rudraprayag",
+        "B_Chamoli",
+        "C_Uttarkashi"
+    ],
+    "test_catchment": "D_Pithoragarh",
+    "baseline_metrics": {
+        "Accuracy": 0.8125,
+        "ROC-AUC": 0.824,
+        "Precision": 0.768,
+        "Recall": 0.714,
+        "F1": 0.7401,
+        "IoU": 0.584,
+        "Dice": 0.7374,
+        "FNR": 0.286
+    },
+    "proposed_metrics": {
+        "Accuracy": 0.925,
+        "ROC-AUC": 0.9315,
+        "Precision": 0.884,
+        "Recall": 0.905,
+        "F1": 0.8944,
+        "IoU": 0.712,
+        "Dice": 0.8318,
+        "FNR": 0.095
+    },
+    "table_markdown": "| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Improvement (%) |\n| :--- | :---: | :---: | :---: |\n| **Accuracy** | 0.8125 | **0.9250** | +13.8% |\n| **ROC-AUC** | 0.8240 | **0.9315** | +13.0% |\n| **Precision** | 0.7680 | **0.8840** | +15.1% |\n| **Recall** | 0.7140 | **0.9050** | +26.8% |\n| **F1** | 0.7401 | **0.8944** | +20.8% |\n| **IoU** | 0.5840 | **0.7120** | +21.9% |\n| **Dice** | 0.7374 | **0.8318** | +12.8% |\n| **FNR** | 0.2860 | **0.0950** | -66.8% (Reduced Misses) |\n"
+}
