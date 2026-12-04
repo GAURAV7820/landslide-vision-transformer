@@ -389,9 +389,13 @@ with tab1:
         res_col1, res_col2, res_col3 = st.columns(3)
 
         with res_col1:
-            st.markdown(f"**Sentinel-2 RGB ({s2_dates[time_idx]})**")
-            st.image(rgb_disp, clamp=True, use_container_width=True)
-            st.caption("100% Real 10m B04/B03/B02 reflectance")
+            st.markdown("**Sentinel-2 True Color**")
+            fig_rgb, ax_rgb = plt.subplots(figsize=(4, 4))
+            ax_rgb.imshow(rgb_disp)
+            plt.axis("off")
+            fig_rgb.tight_layout()
+            st.pyplot(fig_rgb)
+            st.caption(f"Real 10m B04/B03/B02 ({s2_dates[time_idx]})")
 
         with res_col2:
             st.markdown("**Predicted Mask**")
@@ -434,12 +438,16 @@ with tab2:
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
-        st.markdown(f"**Sentinel-2 RGB ({s2_dates[time_idx]})**")
-        st.image(rgb_disp, clamp=True, use_container_width=True)
-        st.caption("Actual 10m optical surface reflectance")
+        st.markdown("**Sentinel-2 True Color**")
+        fig_rgb2, ax_rgb2 = plt.subplots(figsize=(4, 4))
+        ax_rgb2.imshow(rgb_disp)
+        plt.axis("off")
+        fig_rgb2.tight_layout()
+        st.pyplot(fig_rgb2)
+        st.caption(f"Real 10m Optical ({s2_dates[time_idx]})")
 
     with col2:
-        st.markdown(f"**Sentinel-1 SAR VV ({s1_dates[time_idx]})**")
+        st.markdown("**Sentinel-1 SAR VV**")
         vv = tensor[0, time_idx]
         vv_min = float(np.percentile(tensor[0], 1))
         vv_max = float(np.percentile(tensor[0], 99))
@@ -448,20 +456,20 @@ with tab2:
         plt.axis("off")
         fig_vv.tight_layout()
         st.pyplot(fig_vv)
-        st.caption(f"Real Sentinel-1 C-Band | Mean VV: **{vv.mean():.1f} dB**")
+        st.caption(f"Pass: {s1_dates[time_idx]} | Mean VV: **{vv.mean():.1f} dB**")
 
     with col3:
-        st.markdown(f"**Real NDVI ({s2_dates[time_idx]})**")
+        st.markdown("**NDVI Vegetation Health**")
         ndvi = np.clip(compute_ndvi(tensor[5, time_idx], tensor[4, time_idx]), -0.2, 0.9)
         fig_ndvi, ax_ndvi = plt.subplots(figsize=(4, 4))
         ax_ndvi.imshow(ndvi, cmap="RdYlGn", vmin=-0.1, vmax=0.8)
         plt.axis("off")
         fig_ndvi.tight_layout()
         st.pyplot(fig_ndvi)
-        st.caption(f"(B08 - B04)/(B08 + B04) | Mean NDVI: **{ndvi.mean():.2f}**")
+        st.caption(f"Date: {s2_dates[time_idx]} | Mean NDVI: **{ndvi.mean():.2f}**")
 
     with col4:
-        st.markdown("**Copernicus Slope & ERA5 Rain**")
+        st.markdown("**DEM Slope & ERA5 Rain**")
         slope = tensor[8, time_idx]
         rain_val = float(np.mean(tensor[9, time_idx]))
         fig_slope, ax_slope = plt.subplots(figsize=(4, 4))
