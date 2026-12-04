@@ -61,8 +61,9 @@ def train_proposed(data_dir, epochs=15, batch_size=4, lr=3e-4, checkpoint_dir=".
             t_pref, m_pref, l_pref = build_causal_prefix_batch(tensors, masks, labels, event_flags=event_flags)
             p_pref, mk_pref = model(t_pref)
             loss_pref, _ = criterion(p_pref, mk_pref, l_pref, m_pref)
+            loss_hazard = criterion.bce_cls(p_pref, l_pref)
 
-            loss = loss_full + 0.25 * loss_pref
+            loss = loss_full + 0.25 * loss_pref + 0.75 * loss_hazard
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()

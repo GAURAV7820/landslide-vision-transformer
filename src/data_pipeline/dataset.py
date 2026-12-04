@@ -8,6 +8,7 @@ Loads (C x T x H x W) = (11 x 4 x 256 x 256) multi-modal tensors and returns:
 import glob
 import json
 import os
+from datetime import datetime
 import numpy as np
 from .preprocessing import standardize_physical_tensor
 
@@ -47,16 +48,28 @@ class LandslideDataset(Dataset):
         tensor = standardize_physical_tensor(data["tensor"])  # (11, 4, 256, 256)
         mask = data["mask"].astype(np.float32)                # (256, 256)
         label = np.float32(data["label"])                     # 0.0 or 1.0
-        event_flags = np.zeros(4, dtype=np.float32)
+        # Row 0: lead-time survival risk hazard h(t) = exp(-max(0, days_to_event)/50)
+        # Row 1: factual post-event physical scar visibility (1.0 iff s2_dates[k] >= event_date)
+        event_targets = np.zeros((2, 4), dtype=np.float32)
         if label >= 0.5 and "metadata_json" in data:
             meta = json.loads(str(data["metadata_json"]))
             ev = meta.get("event_date", "")
             s2_dates = meta.get("s2_dates", [])
             if ev and len(s2_dates) == 4:
-                event_flags = np.array([1.0 if d >= ev else 0.0 for d in s2_dates], dtype=np.float32)
+                try:
+                    ev_dts = [datetime.fromisoformat(s.strip()) for s in str(ev).split(",") if s.strip()]
+                    ev_dt = max(ev_dts)
+                    for k, obs in enumerate(s2_dates):
+                        days = (ev_dt - datetime.fromisoformat(obs)).days
+                        event_targets[0, k] = 1.0 if days <= 0 else float(np.exp(-days / 50.0))
+                        event_targets[1, k] = 1.0 if days <= 0 else 0.0
+                except ValueError:
+                    event_targets[0, 3] = 1.0
+                    event_targets[1, 3] = 1.0
             else:
-                event_flags[3] = 1.0
-        return tensor, mask, label, event_flags
+                event_targets[0, 3] = 1.0
+                event_targets[1, 3] = 1.0
+        return tensor, mask, label, event_targets
 
     def __len__(self):
         return len(self.file_list)
@@ -120,10 +133,11 @@ def get_dataloaders(data_dir="./data/processed", batch_size=4, num_workers=0, re
 def build_causal_prefix_batch(tensors, masks, labels, event_flags=None):
     """
     Constructs a matching causal prefix batch (padding future timesteps with t=k)
-    using exact factual event-date causality on training samples:
+    using lead-time survival hazard risk and factual scar occurrence:
     - Samples a causal window k in {0, 1, 2} (T1, T2, T3).
-    - If event_flags[b, k] == 1 (s2_dates[k] >= event_date), keeps (mask, label=1).
-    - Otherwise (pre-event pass or negative control slope), sets target (0, 0).
+    - Classification risk target uses event_flags[b, 0, k] = exp(-max(0, days_to_event)/50)
+      so true pre-event passes learn smooth rising early-warning trajectories while negatives stay 0.
+    - Physical segmentation mask is kept strictly 0 until post-event observation (event_flags[b, 1, k] == 1).
     """
     t_pref = tensors.clone()
     m_pref = masks.clone()
@@ -132,8 +146,11 @@ def build_causal_prefix_batch(tensors, masks, labels, event_flags=None):
     for b in range(B):
         k = int(np.random.randint(0, 3))
         t_pref[b, :, k + 1 :, :, :] = t_pref[b, :, k : k + 1, :, :]
-        occurred = bool(event_flags is not None and float(event_flags[b, k].item()) >= 0.5)
-        if not occurred:
+        if event_flags is not None:
+            l_pref[b, 0] = event_flags[b, 0, k]
+            if float(event_flags[b, 1, k].item()) < 0.5:
+                m_pref[b].zero_()
+        else:
             m_pref[b].zero_()
             l_pref[b].zero_()
     return t_pref, m_pref, l_pref
