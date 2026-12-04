@@ -150,20 +150,21 @@ available_files = sorted(glob.glob(os.path.join(base_data_dir, data_split, selec
 patch_options = [os.path.basename(f) for f in available_files]
 patch_tags = {}
 default_patch_idx = 0
-first_pos_found = False
+best_vis_px = -1
 for idx_f, fp_opt in enumerate(available_files):
     pname = os.path.basename(fp_opt)
     try:
         with np.load(fp_opt) as d_opt:
             lbl_opt = float(d_opt["label"])
             has_gt_opt = bool(d_opt["has_gt_mask"]) if "has_gt_mask" in d_opt else (lbl_opt >= 0.0)
+            px_opt = int((d_opt["mask"] > 0.5).sum()) if has_gt_opt else 0
         if not has_gt_opt:
             patch_tags[pname] = f"{pname} [Validation Site]"
         elif lbl_opt >= 0.5:
-            patch_tags[pname] = f"{pname} [Landslide Scar]"
-            if not first_pos_found:
+            patch_tags[pname] = f"{pname} [Landslide Scar — {px_opt} px]"
+            if best_vis_px < 1000 and px_opt > best_vis_px:
                 default_patch_idx = idx_f
-                first_pos_found = True
+                best_vis_px = px_opt
         else:
             patch_tags[pname] = f"{pname} [Stable Control]"
     except Exception:
@@ -430,11 +431,20 @@ with tab1:
         with res_col2:
             st.markdown("**Predicted Mask**")
             fig_mask, ax_mask = plt.subplots(figsize=(4, 4))
-            ax_mask.imshow(active_mask, cmap="jet", vmin=0.0, vmax=1.0)
+            pred_overlay = np.ma.masked_where(active_mask < 0.30, active_mask)
+            ax_mask.imshow(np.zeros_like(active_mask), cmap="Greys", vmin=0.0, vmax=1.0)
+            ax_mask.imshow(pred_overlay, cmap="YlOrRd", vmin=0.30, vmax=1.0)
+            iou_note = ""
+            if has_gt_mask and label >= 0.5 and (not event_date or s2_dates[time_idx] >= event_date):
+                gt_bin = mask > 0.5
+                pred_bin = active_mask >= 0.5
+                patch_iou = float((pred_bin & gt_bin).sum()) / float((pred_bin | gt_bin).sum() + 1e-6)
+                ax_mask.contour(gt_bin.astype(float), levels=[0.5], colors=["#0284c7"], linewidths=1.2)
+                iou_note = f" | IoU vs GT (blue outline): {patch_iou:.3f}"
             plt.axis("off")
             fig_mask.tight_layout()
             _render_fig(fig_mask)
-            st.caption(f"Live PyTorch Output | Peak Prob: {active_mask.max():.2f}")
+            st.caption(f"Live PyTorch Output | Peak: {active_mask.max():.2f}{iou_note}")
 
         with res_col3:
             if has_gt_mask:
