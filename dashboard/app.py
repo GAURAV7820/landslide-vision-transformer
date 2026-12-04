@@ -223,7 +223,19 @@ is_proposed = "Proposed" in model_type
 
 # Real Temporal Observation Window Slider
 st.sidebar.header("⏱️ Temporal Observation Window")
-window_roles = ["T1: Early Baseline", "T2: Seasonal Baseline", "T3: Pre-Event Pass", "T4: Event / Trigger Window"]
+if event_date:
+    window_roles = []
+    for i in range(4):
+        if s2_dates[i] >= event_date:
+            window_roles.append(f"T{i+1}: Post-Event Window")
+        elif i == 0:
+            window_roles.append("T1: Early Baseline")
+        elif i == 1:
+            window_roles.append("T2: Seasonal Baseline")
+        else:
+            window_roles.append(f"T{i+1}: Pre-Event Pass")
+else:
+    window_roles = ["T1: Early Baseline", "T2: Mid-Window", "T3: Pre-Trigger Pass", "T4: Final Window"]
 time_step_labels = [f"{window_roles[i]} ({s2_dates[i]})" for i in range(4)]
 time_idx = st.sidebar.select_slider(
     "Real Satellite Acquisition Date:",
@@ -239,7 +251,7 @@ step_short = f"{['T1', 'T2', 'T3', 'T4'][time_idx]} ({s2_dates[time_idx]})"
 # Cached Genuine PyTorch Causal Inference & Learned Attention
 # -------------------------------------------------------------
 @st.cache_resource
-def load_trained_model(is_prop, ckpt_path):
+def load_trained_model(is_prop, ckpt_path, ckpt_mtime):
     import torch
     from src.utils.device import get_device
     device = get_device()
@@ -256,9 +268,9 @@ def load_trained_model(is_prop, ckpt_path):
 
 
 @st.cache_data
-def run_causal_inference(npz_path, is_prop, ckpt_path):
+def run_causal_inference(npz_path, is_prop, ckpt_path, ckpt_mtime):
     import torch
-    m, device = load_trained_model(is_prop, ckpt_path)
+    m, device = load_trained_model(is_prop, ckpt_path, ckpt_mtime)
     d = np.load(npz_path)
     arr_norm = torch.from_numpy(standardize_physical_tensor(d["tensor"]))
 
@@ -290,7 +302,8 @@ if not os.path.exists(checkpoint_file):
     st.error(f"Trained checkpoint not found at `{checkpoint_file}`. Please run training first.")
     st.stop()
 
-timeline_probs, timeline_masks, attn_weights, device_used = run_causal_inference(file_path, is_proposed, checkpoint_file)
+ckpt_mtime = os.path.getmtime(checkpoint_file)
+timeline_probs, timeline_masks, attn_weights, device_used = run_causal_inference(file_path, is_proposed, checkpoint_file, ckpt_mtime)
 active_prob = timeline_probs[time_idx]
 active_mask = timeline_masks[time_idx]
 model_name_label = f"{'Multi-Temporal Swin Transformer' if is_proposed else 'Multi-Temporal 3D-CNN / U-Net'} ({device_used.upper()})"
@@ -425,11 +438,15 @@ with tab1:
 
         with res_col3:
             if has_gt_mask:
-                st.markdown("**Ground Truth Scar Extent**")
+                gt_title = "**Final Event Ground Truth**" if (label >= 0.5 and event_date and s2_dates[time_idx] < event_date) else "**Ground Truth Scar Extent**"
+                st.markdown(gt_title)
                 fig_gt, ax_gt = plt.subplots(figsize=(4, 4))
                 if label >= 0.5:
                     ax_gt.imshow(mask, cmap="Reds", vmin=0.0, vmax=1.0)
-                    gt_status = f"Annotated Landslide Scar ({int((mask > 0.5).sum())} px)"
+                    if event_date and s2_dates[time_idx] < event_date:
+                        gt_status = f"Final {event_date} Scar ({int((mask > 0.5).sum())} px — not yet triggered on {s2_dates[time_idx]})"
+                    else:
+                        gt_status = f"Annotated Landslide Scar ({int((mask > 0.5).sum())} px)"
                 else:
                     ax_gt.imshow(np.zeros_like(mask), cmap="Greys", vmin=0.0, vmax=1.0)
                     ax_gt.text(
