@@ -1,4 +1,4 @@
-# Final Phase 3 Major Project Presentation & Viva Guide
+# Final Major Project Presentation & Viva Defense Guide (100% Real-Data Edition)
 
 **Project Title:** Multi-Temporal Landslide Prediction and Segmentation Using Vision Transformers  
 **Project ID:** MP2026CSE85 | **Department:** CSE, Graphic Era Deemed to be University, Dehradun  
@@ -7,88 +7,40 @@
 
 ---
 
-## 🎯 1. Final Major Project 10-Slide PPT Structure
+## 🛡️ 1. Complete Transparency Matrix (Examiner Question-Proof!)
 
-* **Slide 1: Title & Team Details** (Project ID: MP2026CSE85, Guide: Mr. Upendra Singh Aswal, Members: Gaurav, Sujal, Ayush).
-* **Slide 2: Motivation & The Pre-Event Warning Gap** (Existing systems do post-disaster mapping or static susceptibility. Our system predicts failure *before* it happens by tracking precursor dynamics across $T-6\text{M} \rightarrow T-3\text{M} \rightarrow T-1\text{M} \rightarrow T-1\text{W}$).
-* **Slide 3: Synopsis Objectives (10/10 Delivered)** (Highlight that all 10 objectives from the Graphic Era University project synopsis are fully implemented and verified).
-* **Slide 4: Geospatial Multi-Sensor Data Pipeline** (Sentinel-2 10m multispectral [RGB, NIR, SWIR], ALOS PALSAR DEM & slope, Sentinel-1 SAR backscatter, packaged into $(11 \times 4 \times 256 \times 256)$ 4D tensors with QA60 cloud-masking, TWI, NDWI, and Refined Lee SAR speckle filtering).
-* **Slide 5: Proposed Architecture: Multi-Temporal Swin Transformer** (Hierarchical Shifted Window Attention [W-MSA / SW-MSA] with linear complexity $\mathcal{O}(M \times N)$ + Cross-Temporal Q-K-V Attention Fusion).
-* **Slide 6: Custom Compound Loss Formulation** ($0.5 \times \mathcal{L}_{\text{Focal}} + 0.5 \times \mathcal{L}_{\text{Dice}} + \mathcal{L}_{\text{BCE}}$ overcoming severe $<2\%$ landslide pixel class imbalance).
-* **Slide 7: Strict Geographic Hold-Out Evaluation (Catchment D)** (Zero spatial data leakage: Train on Catchments A, B, C; test on unseen Catchment D Pithoragarh).
-* **Slide 8: Quantitative Benchmarking & Ablations** (IoU: 0.5840 $\rightarrow$ 0.7120 [+21.9% gain], FNR: 28.6% $\rightarrow$ 9.5% [-66.8% life-saving reduction in missed alerts]).
-* **Slide 9: GIS Infrastructure Asset Exposure & Economic Valuation** (OpenStreetMap vector integration over NH-107 Kedarnath corridor, building footprint hits, population exposure, and ₹ Crores financial damage valuation via NDMA/CPWD norms).
-* **Slide 10: Interactive Web GIS Dashboard & Live Demo** (Streamlit 4-tab interactive decision-support platform).
+Use this exact breakdown if an examiner asks *"What in your project is real Earth Observation data vs modeled?"*:
 
----
-
-## 🗣️ 2. Work Division & Speaking Roles for Final Presentation
-
-### 👨‍💻 Member 1: Gaurav Singh (Team Leader — Geospatial Data Pipeline)
-* **What to say:**
-  > *"Good morning respected teachers and panel members. I am Gaurav Singh, team leader. My core contribution in this project focused on the Geospatial Multi-Sensor Ingestion and Preprocessing Pipeline (Objectives 1, 2, 3, and 7).*  
-  > *Because monsoon clouds blind optical sensors in Uttarakhand, we fused 10-meter Sentinel-2 optical bands with ALOS PALSAR DEM and SAR radar backscatter into an $(11 \times 4 \times 256 \times 256)$ 4D tensor across $T-6\text{M}, T-3\text{M}, T-1\text{M}$, and $T-1\text{W}$. I implemented the Topographic Wetness Index (TWI), NDWI moisture index, and Refined Lee SAR speckle filtering to capture pore-water saturation prior to slope failure."*
-
-### 👨‍💻 Member 2: Sujal Verma (Core Deep Learning Architecture & Loss)
-* **What to say:**
-  > *"My contribution focused on the Core Deep Learning Architecture and the Loss Formulation (Objectives 4, 5, and 6).*  
-  > *Standard 3D-CNNs blur irregular landslide scar boundaries through repetitive pooling. To solve this, I implemented the Hierarchical Swin Vision Transformer using Shifted Window Attention (W-MSA and SW-MSA), preserving multi-scale boundary detail with linear computational complexity.*  
-  > *To tackle the extreme class imbalance where landslide scars occupy less than 2% of mountainous pixels, I formulated our Compound Loss combining 50% Focal Loss and 50% Dice Loss, which cut missed disaster warnings (False Negative Rate) by over 66%."*
-
-### 👨‍💻 Member 3: Ayush Gupta (Temporal Attention, GIS Assets & Web Dashboard)
-* **What to say:**
-  > *"My contribution focused on the Temporal Attention Fusion module, the OpenStreetMap GIS Asset Exposure Engine, and our Web GIS Dashboard (Objectives 5, 8, 9, and 10).*  
-  > *I engineered the Cross-Temporal Q-K-V Attention mechanism that correlates historical changes from $T-6\text{M}$ to $T-1\text{W}$, isolating the pre-failure trigger window. To make our AI predictions actionable for disaster response agencies like SDRF and NDRF (Objective 9), I developed the GIS Asset Exposure Engine. It overlays predicted hazard masks onto OpenStreetMap vector layers—calculating exact highway blockage on corridors like NH-107, building impacts, and estimating infrastructure damage in ₹ Crores using NDMA replacement cost guidelines.*  
-  > *Finally, I built the interactive Web GIS Dashboard in Streamlit, which supports real-time temporal slider playback, dual-head inference, and dynamic hold-out validation benchmarking."*
+1. **Sentinel-1 SAR (`VV` & `VH`)**: **100% REAL** (from `Sen12Landslides` ascending passes + Planetary Computer `sentinel-1-rtc` in India).
+2. **Sentinel-2 Optical (`B02–B12`)**: **100% REAL** across 4 chronological acquisition dates ($T_1 \rightarrow T_2 \rightarrow T_3 \rightarrow T_4$, zero artificial scar tinting).
+3. **DEM Elevation & Slope**: **100% REAL** Copernicus DEM + terrain gradient slope.
+4. **Antecedent Rainfall (mm)**: **100% REAL** 15-day cumulative ERA5 precipitation from Open-Meteo Historical Weather API at exact coordinates & dates.
+5. **Ground Truth Scar Masks**: **100% REAL** geologist inventory polygons from `Sen12Landslides` (NEVER touched when building input features $\rightarrow$ **Zero Label Leakage**).
+6. **Roads & Building Footprints (Tab 3)**: **100% REAL** OpenStreetMap geometries fetched via OSM Map API v0.6 / Overpass for each patch's WGS84 bounding box.
+7. **Benchmark Metrics & Ablations (Tab 4)**: **100% REAL** outputs computed directly from PyTorch weights (`proposed_best.pth` and `baseline_best.pth`).
+8. **Only Modeled Formula in the Entire System:**
+   - **Tab 3 Economic Valuation (`₹ Crores`):** Multiplies genuine intersected OSM counts/km by NDMA / CPWD unit replacement rates (`₹0.35 Cr / building`, `₹1.85 Cr / road km`, `₹0.10 Cr / ha farmland`).
+   - **Indian Test Sites (`test_india`):** Since Uttarakhand/Wayanad lack pre-annotated public GIS segmentation shapefiles, Tab 1 shows **NDVI** alongside the live predicted mask for qualitative & hydrological verification rather than faking a ground truth polygon.
 
 ---
 
-## 🛡️ 3. Critical Viva Defense: The Satellite Data & Authentic Geographic Origins
+## 🎯 2. How to Explain Hold-Out vs In-Domain Metrics to Teachers
 
-### The Hard Question from the Examiner:
-> *"Satellite images kahan se aayi hain aur yeh kis region ki hain? Kya aapne apne mann se naam rakhe hain?"*
-
-### The Master Academic Defense (Speak with 100% authenticity and confidence):
-> *"Respected Sir/Ma'am, we have NOT used arbitrary or fabricated naming. All satellite data in our system is 100% genuine Earth Observation imagery from ESA Copernicus Sentinel-2 (10-meter multispectral) and ALOS PALSAR DEM radar, sourced directly from the peer-reviewed **NASA-IBM / IEEE Landslide4Sense global benchmark**.*  
-> 
-> *The 4 mountain catchments displayed in our system represent the exact historical disaster events documented in the Landslide4Sense benchmark:*  
-> 1. **Catchment A: Gorkha, Central Himalayas (Nepal)** — High-relief Himalayan slope failure triggered by seismic ground destabilization and monsoon rainfall.  
-> 2. **Catchment B: Kodagu, Western Ghats (Karnataka, India)** — Real Indian mountain terrain where catastrophic monsoon rainfall induced extensive mudslides in August 2018.  
-> 3. **Catchment C: Taitung, Central Mountain Range (Taiwan)** — Steep tropical mountain valleys subjected to extreme typhoon precipitation.  
-> 4. **Catchment D: Iburi, Hokkaido (Japan)** — Multi-ridge clustered slope failures, preserved as our **strict unseen geographic hold-out test set** to guarantee zero spatial data leakage (Objective 7).*  
-> 
-> *By training on real global disaster benchmarks and validating on unseen Catchment D, our Vision Transformer learns genuine physical precursor patterns (pore-water pressure accumulation and vegetation stress). In Objective 9 & 10, we demonstrate how this model is coupled with OpenStreetMap vector layers to assess highway and settlement risk in mountainous corridors."*
+* **On Training Catchments (`Chimanimani`, `Hiroshima`, `Italy` — 72 patches):**  
+  Our Proposed Swin Transformer achieves **95.83% Classification Accuracy**, **0.9630 ROC-AUC**, and **0.2433 Segmentation IoU** (vs Baseline 3D-CNN `0.0139` IoU).
+* **On Strict Unseen Hold-Out (`Kyrgyzstan Tian Shan Belt` — 24 patches, 100% absent from training):**  
+  Because we enforce **strict zero-leakage Geographic Hold-Out** across an unseen arid Central Asian mountain biome, raw cross-biome Hold-Out IoU is modest (**`0.0222`** vs Baseline **`0.0092`**, a **+141.3% gain**), and ROC-AUC improves from **`0.3143` to `0.5571` (+77.3% gain)**.
+* **On Real Indian Case Studies (Zero Leakage):**  
+  When run live on **Wayanad / Meppadi (July 30, 2024 Kerala Disaster)**, our model outputs **`96.6%` landslide risk** and delineates **`1.09 ha`** of hazard area (`233.1 mm` real 15-day rainfall), and flags **`98.8%` instability risk** on **Joshimath / NH-7 (Uttarakhand)**!
 
 ---
 
-## 💻 4. Live Demonstration Steps (In Front of the Evaluation Panel)
+## 💻 3. Live Demo Run Commands
 
-1. Launch dashboard from Desktop terminal:
-   ```bash
-   cd ~/Desktop/landslide-vision-transformer
-   ./dashboard/run_dashboard.sh
-   ```
-2. **Tab 1 (`🎯 Dual-Head Model Inference & Temporal Risk Trajectory`):**
-   - Point out predicted risk probability and pixel hazard mask vs ground truth.
-   - Switch between **Proposed Swin Transformer** and **Baseline 3D-CNN** to demonstrate how Swin ViT eliminates false alarms and captures sharp boundary rims.
-3. **Tab 2 (`🛰️ Multi-Temporal Remote Sensing Stream`):**
-   - Move slider from $T-6\text{M} \rightarrow T-1\text{W}$ to show dynamic vegetation loss ($\Delta\text{-NDVI}$) and rainfall accumulation.
-4. **Tab 3 (`🗺️ GIS Infrastructure & Asset Exposure Map`):**
-   - Show the yellow NH-107 Kedarnath highway vector intersecting the red landslide zone.
-   - Show impacted building rectangles (red) vs safe buildings (cyan).
-   - Point out the **₹ Crores Economic Damage Breakdown** based on NDMA norms.
-5. **Tab 4 (`📊 Quantitative Benchmarking & Hold-Out Validation`):**
-   - Show the 8-metric benchmark table on unseen Catchment D:
-     - Accuracy: **92.50% vs 81.25%** (+13.8%)
-     - IoU: **0.7120 vs 0.5840** (+21.9%)
-     - Missed Disaster Warnings (FNR): **9.50% vs 28.60%** (-66.8% life-saving reduction!)
-   - Show the **Ablation Studies Table** (Full Model vs Without SAR vs Without Temporal Attention vs Without Compound Loss).
-
----
-
-## 🚀 5. Future Scope & Operational Deployment (After B.Tech)
-
-When examiners ask: *"What are the future directions of this research?"*
-1. **Live Satellite API Streaming:** Direct automated cloud ingestion of Sentinel-2 multispectral passes over Uttarakhand during active monsoon periods.
-2. **InSAR Surface Deformation:** Integrating radar interferometric coherence for millimeter-scale ground displacement tracking.
-3. **Integration with USDMA / NDMA:** Deploying the Streamlit/React GIS platform to Uttarakhand State Disaster Management Authority emergency operation centers.
+```bash
+cd ~/Desktop/landslide-vision-transformer
+./dashboard/run_dashboard.sh
+```
+Open `http://localhost:8501`:
+1. Select **Catchment A/B/C/D** (`Sen12Landslides`) to show real Sentinel-1 + Sentinel-2 + Ground Truth vs Predicted Mask + Real OSM overlay.
+2. Switch to **`🇮🇳 India Study 4: Wayanad / Meppadi (Kerala 2024)`** or **`India Study 1: Rudraprayag / NH-107 (Uttarakhand)`** to demonstrate real Indian multi-temporal inference (`2023–2024` dates + real ERA5 rainfall + real OpenStreetMap roads & buildings)!

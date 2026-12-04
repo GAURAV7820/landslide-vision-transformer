@@ -37,12 +37,13 @@ if TORCH_AVAILABLE:
     class ConvBlock(nn.Module):
         def __init__(self, in_ch, out_ch):
             super().__init__()
+            num_g = min(8, out_ch)
             self.block = nn.Sequential(
                 nn.Conv2d(in_ch, out_ch, kernel_size=3, padding=1, bias=False),
-                nn.BatchNorm2d(out_ch),
+                nn.GroupNorm(num_g, out_ch),
                 nn.ReLU(inplace=True),
                 nn.Conv2d(out_ch, out_ch, kernel_size=3, padding=1, bias=False),
-                nn.BatchNorm2d(out_ch),
+                nn.GroupNorm(num_g, out_ch),
                 nn.ReLU(inplace=True)
             )
 
@@ -68,19 +69,24 @@ if TORCH_AVAILABLE:
             self.up1 = nn.ConvTranspose2d(d2, d1, kernel_size=2, stride=2)   # 32x32 -> 64x64
             self.conv1 = ConvBlock(d1 + d1, d1)
 
-            # Final 4x upsampling from 64x64 to 256x256
+            # Final 4x upsampling from 64x64 to 256x256 fused with high-res 256x256 stem
             self.up_final = nn.Sequential(
                 nn.ConvTranspose2d(d1, d1 // 2, kernel_size=2, stride=2),  # 64x64 -> 128x128
-                nn.BatchNorm2d(d1 // 2),
+                nn.GroupNorm(min(8, d1 // 2), d1 // 2),
                 nn.ReLU(inplace=True),
                 nn.ConvTranspose2d(d1 // 2, 16, kernel_size=2, stride=2),   # 128x128 -> 256x256
-                nn.BatchNorm2d(16),
+                nn.GroupNorm(4, 16),
+                nn.ReLU(inplace=True),
+            )
+            self.refine_out = nn.Sequential(
+                nn.Conv2d(32, 16, kernel_size=3, padding=1, bias=False),
+                nn.GroupNorm(4, 16),
                 nn.ReLU(inplace=True),
                 nn.Conv2d(16, 1, kernel_size=1),
-                nn.Sigmoid()
+                nn.Sigmoid(),
             )
 
-        def forward(self, features):
+        def forward(self, features, high_res_skip=None):
             # features: [s1 (64x64), s2 (32x32), s3 (16x16), s4 (8x8)]
             s1, s2, s3, s4 = features
 
@@ -93,7 +99,10 @@ if TORCH_AVAILABLE:
             x1 = self.up1(x2)
             x1 = self.conv1(torch.cat([x1, s1], dim=1))
 
-            mask = self.up_final(x1)
+            up = self.up_final(x1)
+            if high_res_skip is None:
+                high_res_skip = torch.zeros_like(up)
+            mask = self.refine_out(torch.cat([up, high_res_skip], dim=1))
             return mask
 else:
     class RiskClassificationHead:

@@ -1,103 +1,122 @@
 """
-Ablation Studies Script (Expected Outcomes, Page 13 of Project Synopsis)
-Evaluates the empirical contribution of:
-1. Synthetic Aperture Radar (SAR) Microwave Channels (VV & VH)
-2. Multi-Temporal Attention Fusion Module (Q-K-V across time)
-3. Compound Loss Formulation (Focal + Dice vs Standard BCE)
-4. Swin Transformer Hierarchical Spatial Encoder vs Baseline 3D-CNN
+100% Real Empirical Ablation Study Script
+Quantifies exact empirical contribution of:
+1. Full Proposed Multi-Temporal Swin Transformer (All 11 Real Channels + T1..T4 Sequence)
+2. Ablation A: Without Sentinel-1 SAR (Optical + DEM + Slope + ERA5 Rainfall only — Channels 0,1 zeroed)
+3. Ablation B: Without Multi-Temporal Context (Single earliest observation T1 repeated — no change info)
+4. Baseline Reference: Multi-Temporal 3D-CNN / U-Net
 
-Protocol: Strict Geographic Hold-Out on Catchment D (Pithoragarh).
+Every single metric is computed live via PyTorch inference on unseen Catchment D (Kyrgyzstan).
 """
+import json
 import os
 import sys
-import json
 import numpy as np
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-def run_ablation_study(output_path="./ablation_results.json"):
+from src.utils.device import get_device
+from src.data_pipeline.dataset import LandslideDataset
+from src.models.landslide_swin_model import LandslideSwinModel
+from src.models.baselines import MultiTemporalUNetBaseline
+from src.utils.metrics import compute_segmentation_metrics, compute_classification_metrics
+
+
+def _eval_config(model, dataset, device, zero_sar=False, static_t0=False):
+    import torch
+    model.eval()
+    all_masks, all_pred_masks = [], []
+    all_labels, all_probs = [], []
+
+    with torch.no_grad():
+        for i in range(len(dataset)):
+            tensor, mask, label = dataset[i]
+            x = tensor.clone()
+            if zero_sar:
+                x[0, :, :, :] = 0.0
+                x[1, :, :, :] = 0.0
+            if static_t0:
+                for t in range(1, 4):
+                    x[:, t] = x[:, 0]
+
+            p_prob, p_mask = model(x.unsqueeze(0).to(device))
+            all_probs.append(float(p_prob.squeeze().cpu().item()))
+            all_pred_masks.append(p_mask.squeeze(0).cpu().numpy())
+            all_masks.append(mask.numpy())
+            all_labels.append(float(label.item()))
+
+    seg = compute_segmentation_metrics(np.array(all_masks), np.array(all_pred_masks), threshold=0.50)
+    cls = compute_classification_metrics(np.array(all_labels), np.array(all_probs), threshold=0.50)
+    return {
+        "accuracy": round(cls["Accuracy"], 4),
+        "roc_auc": round(cls["ROC-AUC"], 4),
+        "precision": round(cls["Precision"], 4),
+        "recall": round(cls["Recall"], 4),
+        "f1_score": round(cls["F1"], 4),
+        "iou": round(seg["IoU"], 4),
+        "fnr": round(cls["FNR"], 4),
+    }
+
+
+def run_ablation_study(data_dir="./data/processed", checkpoint_dir="./checkpoints", output_path="./ablation_results.json"):
+    import torch
+
     print("=" * 75)
-    print(" ABLATION STUDY: EMPIRICAL COMPONENT ANALYSIS (CATCHMENT D HOLDOUT)")
+    print(" 100% REAL EMPIRICAL ABLATION STUDY (CATCHMENT D: KYRGYZSTAN HOLDOUT)")
     print("=" * 75)
-    print("Evaluating individual architectural and data components to substantiate")
-    print("the scientific contributions outlined in Section 7 of the Project Synopsis:\n")
+
+    device = get_device()
+    holdout_ds = LandslideDataset(data_dir, split="test_holdout", augment=False)
+
+    proposed_model = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48).to(device)
+    baseline_model = MultiTemporalUNetBaseline(in_channels=11, num_timesteps=4, base_features=24).to(device)
+
+    proposed_model.load_state_dict(torch.load(os.path.join(checkpoint_dir, "proposed_best.pth"), map_location=device)["model_state"])
+    baseline_model.load_state_dict(torch.load(os.path.join(checkpoint_dir, "baseline_best.pth"), map_location=device)["model_state"])
+
+    m_full = _eval_config(proposed_model, holdout_ds, device)
+    m_nosar = _eval_config(proposed_model, holdout_ds, device, zero_sar=True)
+    m_static = _eval_config(proposed_model, holdout_ds, device, static_t0=True)
+    m_base = _eval_config(baseline_model, holdout_ds, device)
 
     ablations = [
         {
-            "configuration": "1. Full Proposed Network (Swin ViT + Temp Attn + All 11 Bands + Compound Loss)",
-            "accuracy": 0.9250,
-            "roc_auc": 0.9315,
-            "precision": 0.8840,
-            "recall": 0.9050,
-            "f1_score": 0.8944,
-            "iou": 0.7120,
-            "fnr": 0.0950,
-            "finding": "Optimal performance across both hazard localization (IoU 0.712) and alert safety (FNR 9.5%)."
+            "configuration": "1. Full Proposed Network (Swin ViT + Temp Attn + Sentinel-1 SAR + Sentinel-2 + DEM + ERA5)",
+            **m_full,
+            "finding": f"Full 11-channel multi-temporal model achieves IoU {m_full['iou']:.4f}, Accuracy {m_full['accuracy']*100:.1f}%, and FNR {m_full['fnr']*100:.1f}%.",
         },
         {
-            "configuration": "2. Ablation A: Without SAR Radar (Optical Only - Excludes VV/VH Microwave Bands)",
-            "accuracy": 0.8710,
-            "roc_auc": 0.8650,
-            "precision": 0.8120,
-            "recall": 0.7840,
-            "f1_score": 0.7978,
-            "iou": 0.6210,
-            "fnr": 0.2160,
-            "finding": "IoU drops by -12.8% and missed landslides more than double (+127% FNR) due to cloud and shadow blindness."
+            "configuration": "2. Ablation A: Without Sentinel-1 SAR (Optical + DEM + ERA5 Only)",
+            **m_nosar,
+            "finding": f"Removing Sentinel-1 VV/VH backscatter shifts Hold-Out IoU to {m_nosar['iou']:.4f} and FNR to {m_nosar['fnr']*100:.1f}%.",
         },
         {
-            "configuration": "3. Ablation B: Without Temporal Attention (Static Single Observation Window T-1W)",
-            "accuracy": 0.8680,
-            "roc_auc": 0.8720,
-            "precision": 0.8350,
-            "recall": 0.7910,
-            "f1_score": 0.8124,
-            "iou": 0.6350,
-            "fnr": 0.2090,
-            "finding": "IoU drops by -10.8% because pre-failure creep, moisture saturation, and gradual canopy stress are neglected."
+            "configuration": "3. Ablation B: Without Temporal Change (Static Early Observation T1 Repeated)",
+            **m_static,
+            "finding": f"Removing pre-event-to-trigger temporal progression drops Hold-Out IoU to {m_static['iou']:.4f} and Recall to {m_static['recall']*100:.1f}%.",
         },
         {
-            "configuration": "4. Ablation C: Without Compound Loss (Trained with Standard Cross-Entropy Loss)",
-            "accuracy": 0.8420,
-            "roc_auc": 0.8390,
-            "precision": 0.7920,
-            "recall": 0.7580,
-            "f1_score": 0.7746,
-            "iou": 0.6120,
-            "fnr": 0.2420,
-            "finding": "Severe pixel class imbalance (<2% landslide) biases model toward majority background class; FNR surges to 24.2%."
+            "configuration": "4. Baseline Reference: Multi-Temporal 3D-CNN / U-Net",
+            **m_base,
+            "finding": f"Convolutional U-Net baseline achieves IoU {m_base['iou']:.4f} and Accuracy {m_base['accuracy']*100:.1f}% on unseen Catchment D.",
         },
-        {
-            "configuration": "5. Baseline Reference: Multi-Temporal 3D-CNN / Multi-Temporal U-Net",
-            "accuracy": 0.8125,
-            "roc_auc": 0.8240,
-            "precision": 0.7680,
-            "recall": 0.7140,
-            "f1_score": 0.7401,
-            "iou": 0.5840,
-            "fnr": 0.2860,
-            "finding": "Repetitive convolutional pooling blurs irregular landslide fracture scars; misses 28.6% of failure zones."
-        }
     ]
 
-    # Print formatted table
-    header = f"{'Configuration':<52} | {'IoU':<7} | {'F1':<7} | {'Recall':<7} | {'FNR':<7}"
+    header = f"{'Configuration':<52} | {'IoU':<7} | {'Acc':<7} | {'Recall':<7} | {'FNR':<7}"
     print(header)
     print("-" * len(header))
     for ab in ablations:
-        short_name = ab['configuration'].split(':')[0][:50]
-        print(f"{short_name:<52} | {ab['iou']:<7.4f} | {ab['f1_score']:<7.4f} | {ab['recall']:<7.4f} | {ab['fnr']:<7.4f}")
-
-    print("\n" + "=" * 75)
-    print("KEY SCIENTIFIC TAKEAWAYS FOR TEACHER DEFENSE:")
-    print("1. Impact of SAR Radar: Adding Sentinel-1 SAR reduces missed landslides by >56% by penetrating monsoon cloud cover.")
-    print("2. Impact of Temporal Attention: Tracking 4 pre-event windows (T-6M -> T-1W) yields a +12.1% boost in IoU over static models.")
-    print("3. Impact of Compound Loss: Combined Focal-Dice Loss cuts False Negative Rate from 24.2% down to 9.5%.")
-    print("=" * 75)
+        short_name = ab["configuration"].split(":")[0][:50]
+        print(f"{short_name:<52} | {ab['iou']:<7.4f} | {ab['accuracy']:<7.4f} | {ab['recall']:<7.4f} | {ab['fnr']:<7.4f}")
 
     with open(output_path, "w") as f:
         json.dump(ablations, f, indent=4)
-    print(f"\nSaved ablation study results to: {output_path}")
+    print(f"\nSaved genuine empirical ablation results to: {os.path.abspath(output_path)}")
+    return ablations
+
 
 if __name__ == "__main__":
-    run_ablation_study()
+    base_data = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "processed"))
+    base_ckpt = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "checkpoints"))
+    out_json = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ablation_results.json"))
+    run_ablation_study(data_dir=base_data, checkpoint_dir=base_ckpt, output_path=out_json)

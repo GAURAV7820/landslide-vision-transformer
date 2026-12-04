@@ -129,9 +129,15 @@ if TORCH_AVAILABLE:
             Outputs hierarchical multi-scale feature maps: [Stage 1, Stage 2, Stage 3, Stage 4].
             """
             super().__init__()
+            # Optional high-resolution stem preserved via residual skip for sharp 256x256 scar rims
+            self.high_res_stem = nn.Sequential(
+                nn.Conv2d(in_channels, 16, kernel_size=3, padding=1, bias=False),
+                nn.GroupNorm(4, 16),
+                nn.GELU(),
+            )
             self.patch_embed = nn.Sequential(
                 nn.Conv2d(in_channels, embed_dim, kernel_size=4, stride=4),  # H/4, W/4 (64x64)
-                nn.BatchNorm2d(embed_dim),
+                nn.GroupNorm(6, embed_dim),
                 nn.GELU()
             )
 
@@ -151,7 +157,8 @@ if TORCH_AVAILABLE:
             self.stage4_block = SwinBlock(dim=embed_dim * 8, num_heads=24, window_size=4, shift_size=2)
 
         def forward(self, x):
-            # x shape: (B_T, 11, 256, 256)
+            # x shape: (B_T, in_channels, 256, 256)
+            s0_out = self.high_res_stem(x)            # (B_T, 16, 256, 256)
             x0 = self.patch_embed(x)                  # (B_T, 48, 64, 64)
             x0_perm = x0.permute(0, 2, 3, 1)          # (B_T, 64, 64, 48)
 
@@ -166,7 +173,7 @@ if TORCH_AVAILABLE:
             s3_out = s3.permute(0, 3, 1, 2)
             s4_out = s4.permute(0, 3, 1, 2)
 
-            return [s1_out, s2_out, s3_out, s4_out]
+            return [s0_out, s1_out, s2_out, s3_out, s4_out]
 else:
     class MultiTemporalSwinEncoder:
         pass

@@ -24,8 +24,8 @@ if TORCH_AVAILABLE:
             self.num_timesteps = num_timesteps
             self.embed_dim = embed_dim
 
-            # 1. Swin Spatial Feature Encoder
-            self.encoder = MultiTemporalSwinEncoder(in_channels=in_channels, embed_dim=embed_dim)
+            # 1. Swin Spatial Feature Encoder (receives raw 11 bands + 11 temporal delta bands from T1 baseline)
+            self.encoder = MultiTemporalSwinEncoder(in_channels=in_channels * 2, embed_dim=embed_dim)
 
             # 2. Multi-Scale Temporal Attention Fusion Modules
             # Fuses temporal observations across each hierarchical stage
@@ -40,22 +40,32 @@ if TORCH_AVAILABLE:
                 feature_dims=[embed_dim, embed_dim * 2, embed_dim * 4, embed_dim * 8]
             )
 
-        def forward(self, x):
+        def forward(self, x, return_attention=False):
             """
             Args:
                 x: Multi-temporal tensor of shape (B, C, T, H, W)
                    where C=11, T=4, H=256, W=256
+                return_attention: If True, returns real learned temporal attention weights (B, T)
             Returns:
                 risk_prob: (B, 1) Landslide risk probability in [0, 1]
                 seg_mask:  (B, 1, 256, 256) Pixel-level failure segmentation mask in [0, 1]
+                (optional) attn_weights: (B, T) Mean temporal attention across scales
             """
             B, C, T, H, W = x.shape
 
-            # Permute & collapse (B, C, T, H, W) -> (B * T, C, H, W) for parallel spatial encoding
-            x_time = x.permute(0, 2, 1, 3, 4).contiguous().view(B * T, C, H, W)
+            # Domain-invariant causal temporal change features relative to earliest T1 baseline: (x_t - x_0)
+            x_delta = x - x[:, :, 0:1, :, :]
+            x_aug = torch.cat([x, x_delta], dim=1)  # (B, 2*C, T, H, W)
+
+            # Permute & collapse -> (B * T, 2*C, H, W) for parallel spatial encoding
+            x_time = x_aug.permute(0, 2, 1, 3, 4).contiguous().view(B * T, C * 2, H, W)
 
             # Pass through hierarchical Swin Encoder
-            s1, s2, s3, s4 = self.encoder(x_time)
+            s0, s1, s2, s3, s4 = self.encoder(x_time)
+
+            # High-res stem from latest available window & mean temporal change
+            s0_t = s0.view(B, T, s0.shape[1], H, W)
+            high_res_skip = s0_t[:, -1] - s0_t[:, 0] + 0.5 * s0_t[:, -1]
 
             # Unpack each stage back to (B, T, C_stage, H_stage, W_stage)
             s1_t = s1.view(B, T, s1.shape[1], s1.shape[2], s1.shape[3])
@@ -64,15 +74,25 @@ if TORCH_AVAILABLE:
             s4_t = s4.view(B, T, s4.shape[1], s4.shape[2], s4.shape[3])
 
             # Apply Temporal Attention Fusion at each scale
-            s1_fused = self.fusion_s1(s1_t)
-            s2_fused = self.fusion_s2(s2_t)
-            s3_fused = self.fusion_s3(s3_t)
-            s4_fused = self.fusion_s4(s4_t)
+            if return_attention:
+                s1_fused, w1 = self.fusion_s1(s1_t, return_weights=True)
+                s2_fused, w2 = self.fusion_s2(s2_t, return_weights=True)
+                s3_fused, w3 = self.fusion_s3(s3_t, return_weights=True)
+                s4_fused, w4 = self.fusion_s4(s4_t, return_weights=True)
+                attn_avg = (w1 + w2 + w3 + w4) / 4.0
+                attn_avg = attn_avg / (attn_avg.sum(dim=-1, keepdim=True) + 1e-8)
+            else:
+                s1_fused = self.fusion_s1(s1_t)
+                s2_fused = self.fusion_s2(s2_t)
+                s3_fused = self.fusion_s3(s3_t)
+                s4_fused = self.fusion_s4(s4_t)
 
             # Dual-Head Outputs
             risk_prob = self.classifier(s4_fused)
-            seg_mask = self.decoder([s1_fused, s2_fused, s3_fused, s4_fused])
+            seg_mask = self.decoder([s1_fused, s2_fused, s3_fused, s4_fused], high_res_skip=high_res_skip)
 
+            if return_attention:
+                return risk_prob, seg_mask, attn_avg
             return risk_prob, seg_mask
 else:
     class LandslideSwinModel:

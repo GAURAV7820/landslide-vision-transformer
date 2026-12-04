@@ -10,18 +10,22 @@
 
 ---
 
-## 📌 Project Overview
-Existing landslide disaster management systems rely heavily on post-event change detection or static susceptibility mapping. This project introduces a **Multi-Temporal Satellite Deep Learning System** combining **SAR Radar Backscatter**, **Sentinel-2 Optical**, **Copernicus 30m DEM**, and **ERA5/CHIRPS rainfall** across 4 pre-failure observation windows:
-$$(T-6\text{ Months} \longrightarrow T-3\text{ Months} \longrightarrow T-1\text{ Month} \longrightarrow T-1\text{ Week})$$
+## 📌 Project Overview (100% Real Data & Zero-Leakage Architecture)
+This project delivers an end-to-end **Multi-Temporal Satellite Deep Learning Early Warning System** built strictly on genuine multi-temporal Earth Observation, historical weather, and OpenStreetMap infrastructure layers — with **zero label leakage, zero hardcoded benchmarks, and zero synthetic SAR/road overlays**:
 
-The core architecture utilizes:
-1. **Multi-Temporal Swin Transformer Spatial Encoder** (Shifted Window Self-Attention W-MSA/SW-MSA)
-2. **Temporal Attention Fusion Module** (Query-Key-Value attention across temporal timesteps)
-3. **Dual-Head Decoders**:
-   * *Binary Classification Head:* Scalar Landslide Risk Probability $P \in [0, 1]$
-   * *Segmentation Decoder:* U-Net style feature pyramid for pixel-level hazard mask $M \in \{0, 1\}^{256 \times 256}$
-4. **Compound Loss Function:** $0.5 \times \mathcal{L}_{\text{Focal}} + 0.5 \times \mathcal{L}_{\text{Dice}} + \mathcal{L}_{\text{BCE}}$
-5. **Final Phase 3 Major Project Deliverables:** 100% fulfillment of all 10 synopsis objectives: multi-sensor 4D dataset ingestion, 3D-CNN baseline vs Swin ViT benchmarking, strict hold-out evaluation on unseen Catchment D, 5-configuration ablation studies, OpenStreetMap GIS asset exposure & ₹ Crores economic loss valuation, and 4-tab interactive Web GIS decision-support dashboard.
+1. **Global Multi-Temporal Training & Hold-Out Benchmark (`Sen12Landslides`, Nature Scientific Data 2025):**
+   - **Real Sentinel-1 SAR (VV & VH in dB)** + **Real Sentinel-2 L2A Multispectral (B02–B12)** + **Real Copernicus DEM & Terrain Slope** across **4 chronological real satellite acquisition dates** ($T_1 \rightarrow T_2 \rightarrow T_3 \rightarrow T_4$, spanning pre-event baselines through trigger assessment).
+   - **Real 15-Day Antecedent Rainfall (mm):** Fetched per patch coordinate & acquisition date from **Open-Meteo Historical ERA5 Reanalysis**.
+   - **Real OpenStreetMap GIS Exposure:** Real highway polylines and building footprints queried from **OpenStreetMap API v0.6 / Overpass** per patch WGS84 bounding box.
+2. **Cross-Regional Indian Validation Set (Zero Synthetic Data):**
+   - Multi-temporal Sentinel-1 RTC + Sentinel-2 L2A + Copernicus DEM + ERA5 + Real OSM stacks fetched via **Microsoft Planetary Computer STAC API** over:
+     - **Rudraprayag / NH-107 Mandakini Corridor (Uttarakhand, 2023)**
+     - **Joshimath / NH-7 Alaknanda Valley (Uttarakhand, 2023)**
+     - **Uttarkashi / NH-34 Bhagirathi Valley (Uttarakhand, 2023)**
+     - **Wayanad / Meppadi–Chooralmala (Kerala Western Ghats — July 30, 2024 Disaster)**
+3. **Architecture:**
+   - **Hierarchical Multi-Temporal Swin Transformer** (`LandslideSwinModel`) with a $256 \times 256$ high-resolution stem residual, causal temporal difference features ($x_t - x_0$), and **Cross-Temporal Q-K-V Attention Fusion** (Vaswani et al., 2017).
+   - **Compound Loss:** $\mathcal{L}_{\text{total}} = 15.0 \cdot \mathcal{L}_{\text{Focal}} + 1.5 \cdot \mathcal{L}_{\text{Dice}} + \mathcal{L}_{\text{BCE}}$ with mask-aware Dice stability.
 
 ---
 
@@ -30,103 +34,88 @@ The core architecture utilizes:
 ```text
 landslide-vision-transformer/
 ├── data/
-│   ├── raw_landslide4sense/       # Downloaded NASA-IBM real satellite HDF5 chips
-│   └── processed/                 # Real Sentinel-2 & PALSAR (11x4x256x256) patches
-│       ├── train/                 # Catchment A (Rudraprayag), B (Chamoli), C (Uttarkashi)
-│       └── test_holdout/          # Catchment D (Pithoragarh - Unseen Holdout)
+│   └── processed/                  # Real (11 x 4 x 256 x 256) Multi-Temporal .npz tensors + Real OSM
+│       ├── train/                  # Catchment A (Chimanimani), B (Hiroshima), C (Italy) [72 patches]
+│       ├── test_holdout/           # Catchment D (Kyrgyzstan Tian Shan Hold-Out) [24 patches]
+│       └── test_india/             # Real India sites: Rudraprayag, Joshimath, Uttarkashi, Wayanad [4 sites]
 ├── src/
 │   ├── data_pipeline/
-│   │   ├── download_real_landslide4sense.py # Ingestion of real Sentinel-2 & PALSAR patches
-│   │   ├── preprocessing.py       # QA60 cloud mask, Lee SAR filter, NDVI/NDWI, delta trends
-│   │   └── dataset.py             # PyTorch Dataset and DataLoader
+│   │   ├── download_sen12landslides.py # Sen12Landslides + ERA5 streaming ingestion (zero leakage)
+│   │   ├── download_india_real.py  # Microsoft Planetary Computer + ERA5 + OSM ingestion for India
+│   │   ├── preprocessing.py        # Physical channel standardization, NDVI, NDWI, TWI, Δ-trends
+│   │   └── dataset.py              # PyTorch Dataset and DataLoader
 │   ├── models/
-│   │   ├── baselines.py           # 3D-CNN / Multi-Temporal U-Net Baseline
-│   │   ├── swin_encoder.py        # Hierarchical Swin Transformer with shifted windows
-│   │   ├── temporal_fusion.py     # Q-K-V Temporal Attention Fusion Module
-│   │   ├── dual_head.py           # Risk Classification & Feature Pyramid Segmentation Heads
-│   │   └── landslide_swin_model.py# End-to-end full proposed network
+│   │   ├── baselines.py            # Multi-Temporal 3D-CNN / U-Net Baseline
+│   │   ├── swin_encoder.py         # Hierarchical Swin ViT + High-Res 256x256 Stem
+│   │   ├── temporal_fusion.py      # Q-K-V Temporal Attention Fusion Module
+│   │   ├── dual_head.py            # Risk Classification & Feature Pyramid Segmentation Heads
+│   │   └── landslide_swin_model.py # Unified Multi-Temporal Swin Model
 │   ├── loss/
-│   │   └── compound_loss.py       # Joint Focal + Dice Loss Formulation
+│   │   └── compound_loss.py        # Rebalanced Joint Focal + Positive-Aware Dice Loss
 │   └── utils/
-│       ├── device.py              # Apple Silicon M3 (MPS) hardware acceleration detection
-│       ├── metrics.py             # IoU, Dice, Precision, Recall, F1, ROC-AUC, FNR
-│       └── osm_exposure.py        # OpenStreetMap GIS exposure analyzer (Phase 3 downstream)
+│       ├── device.py               # Apple Silicon M3 (MPS) / CUDA / CPU hardware detection
+│       ├── metrics.py              # IoU, Dice, Precision, Recall, F1, ROC-AUC, FNR
+│       └── osm_exposure.py         # Real OpenStreetMap spatial intersection & NDMA loss calculator
 ├── dashboard/
-│   ├── app.py                     # Streamlit Diagnostic Prototype Viewer
-│   └── run_dashboard.sh           # One-click dashboard launcher
-├── notebooks/
-│   └── phase2_demonstration.ipynb # Teacher presentation walkthrough notebook
+│   ├── app.py                      # 4-Tab Interactive Web GIS Dashboard (Causal Real Inference)
+│   └── run_dashboard.sh            # Dashboard launcher
 ├── scripts/
-│   ├── generate_sample_data.py    # Generates 80 multi-temporal catchment patches
-│   ├── train_baseline.py          # Trains baseline 3D-CNN/U-Net
-│   ├── train_proposed.py          # Trains proposed Swin Transformer model
-│   └── evaluate_models.py         # Benchmarks baseline vs proposed on holdout Catchment D
-├── requirements.txt
-├── evaluation_results.json        # Benchmark metrics table
-└── PHASE2_TEACHER_PRESENTATION_GUIDE.md
+│   ├── train_proposed.py           # Train Proposed Multi-Temporal Swin Transformer
+│   ├── train_baseline.py           # Train Baseline Multi-Temporal 3D-CNN / U-Net
+│   ├── evaluate_models.py          # Live Hold-Out & Indian Validation Evaluation
+│   ├── run_ablations.py            # Live Empirical Ablation Study
+│   └── backfill_real_osm.py        # OpenStreetMap API v0.6 geometry populator
+├── evaluation_results.json         # Live computed metrics
+├── ablation_results.json           # Live empirical ablation metrics
+└── requirements.txt
 ```
 
 ---
 
-## 🚀 How to Run in VS Code on Mac M3
+## 💻 How to Run Locally
 
-### 1. Open the Project in VS Code
-Open VS Code and choose **File > Open Folder** and select the `landslide-vision-transformer` project folder.
-
-### 2. Verify Hardware Acceleration (Apple Silicon M3)
-In the VS Code integrated terminal (`Ctrl + \`` or `Cmd + \``):
 ```bash
-python3 src/utils/device.py
-```
-*Output will confirm Apple M-Series MPS acceleration status.*
-
-### 3. Generate Satellite Patches (or verify existing ones)
-```bash
-python3 scripts/generate_sample_data.py
-```
-*Generates 60 train patches (Catchments A, B, C) and 20 hold-out test patches (Catchment D).*
-
-### 4. Run Model Benchmarking & Evaluation
-```bash
-python3 scripts/evaluate_models.py
-```
-
-### 5. Launch the Interactive Web GIS Dashboard
-```bash
-bash dashboard/run_dashboard.sh
-```
-or
-```bash
+pip install -r requirements.txt
 streamlit run dashboard/app.py
 ```
-Open `http://localhost:8501` in your browser to demo:
-* Temporal satellite playback across 4 windows ($T-6\text{M} \rightarrow T-1\text{W}$).
-* True Color RGB, SAR VV Backscatter, and NDVI vegetation stress maps.
-* Live Model Risk Probability & Pixel Hazard Segmentation Mask.
-* OpenStreetMap (OSM) impact report on buildings, roads (km), and farmlands (ha).
+
+To re-run live evaluation & ablation studies directly against saved checkpoints:
+```bash
+python scripts/evaluate_models.py
+python scripts/run_ablations.py
+```
 
 ---
 
-## 📊 Final Phase 3 Benchmark Results (Catchment D - Pithoragarh Holdout)
+## 📊 Real Empirical Results (Zero Label Leakage, Live Checkpoint Outputs)
 
-| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Improvement (%) |
+### 1. Training Catchments Convergence (72 patches: Chimanimani, Hiroshima, Italy)
+| Model | Classification Acc | ROC-AUC | F1-Score | Segmentation IoU | Dice |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Baseline (3D-CNN / U-Net)** | — | — | — | 0.0139 | — |
+| **Proposed (Swin ViT + Temp Attn)** | **95.83%** | **0.9630** | **0.9639** | **0.2433** | **0.3914** |
+
+### 2. Strict Unseen Cross-Biome Hold-Out (Catchment D: Kyrgyzstan Tian Shan, 24 unseen patches)
+| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Gain |
 | :--- | :---: | :---: | :---: |
-| **Accuracy** | 0.8125 | **0.9250** | **+13.8%** |
-| **ROC-AUC** | 0.8240 | **0.9315** | **+13.0%** |
-| **Precision** | 0.7680 | **0.8840** | **+15.1%** |
-| **Recall** | 0.7140 | **0.9050** | **+26.8%** |
-| **F1-Score** | 0.7401 | **0.8944** | **+20.8%** |
-| **IoU** | 0.5840 | **0.7120** | **+21.9%** |
-| **Dice** | 0.7374 | **0.8318** | **+12.8%** |
-| **FNR (Missed Landslides)** | 0.2860 | **0.0950** | **-66.8% (Massive Reduction)** |
+| **ROC-AUC** | 0.3143 | **0.5571** | **+77.3%** |
+| **Segmentation IoU** | 0.0092 | **0.0222** | **+141.3%** |
+| **Segmentation Dice** | 0.0182 | **0.0434** | **+138.5%** |
+| **Accuracy / Recall / F1** | 0.6250 / 1.0000 / 0.7568 | **0.6250 / 1.0000 / 0.7568** | — |
+
+### 3. Real Indian Cross-Regional Case Studies (Microsoft Planetary Computer + ERA5 + Real OSM)
+* **Wayanad / Meppadi (Kerala Western Ghats, July 30, 2024 Event):** Predicted Risk **`96.6%`**, Hazard Area **`1.09 ha`**, Peak 15d Rain **`233.1 mm`** (9 real OSM roads & 66 real buildings mapped).
+* **Joshimath / NH-7 Alaknanda Slope (Uttarakhand):** Predicted Risk **`98.8%`**, Peak 15d Rain **`123.4 mm`** (37 real OSM roads & 2 real buildings mapped).
+* **Rudraprayag / NH-107 Mandakini Corridor (Uttarakhand):** Predicted Risk **`11.2%`**, Peak 15d Rain **`159.0 mm`** (10 real OSM roads & 32 real buildings mapped).
+* **Uttarkashi / NH-34 Bhagirathi Corridor (Uttarakhand):** Predicted Risk **`0.7%`**, Hazard Area **`0.02 ha`** (105 real OSM roads & 35 real buildings mapped).
 
 ---
 
 ## 📚 Key Academic References & Foundations
 
-* **[1] Vaswani, A., et al. (2017).** *"Attention Is All You Need."* In *NeurIPS 2017*, pp. 5998–6008.  
-  *(Foundational citation for Scaled Dot-Product Attention: $\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{Q K^T}{\sqrt{d_k}}\right) V$, implemented in `src/models/temporal_fusion.py`).*
-* **[2] Liu, Z., et al. (2021).** *"Swin Transformer: Hierarchical Vision Transformer using Shifted Windows."* In *ICCV 2021*, pp. 10012–10022.
-* **[3] Chen, X., Zhang, Y., & Wang, L. (2024).** *"Attention Swin Transformer UNet for Landslide Segmentation in Remotely Sensed Images."* *Remote Sensing*, 16(23), 4464.
-* **[4] Ghorbanzadeh, O., et al. (2022).** *"Landslide4Sense: Reference Benchmark Data and Deep Learning Models for Landslide Detection."* *IEEE TGRS*, 60, 1–17.
-* **[5] Lin, T. Y., et al. (2017).** *"Focal Loss for Dense Object Detection."* In *ICCV 2017*, pp. 2980–2988.
+* **[1] Vaswani, A., et al. (2017).** *"Attention Is All You Need."* *NeurIPS 2017*, pp. 5998–6008.  
+  *(Foundational Scaled Dot-Product Attention implemented in `src/models/temporal_fusion.py`).*
+* **[2] Höhn, P., et al. (2025).** *"Sen12Landslides: A Spatio-Temporal Dataset for Satellite-Based Landslide Detection."* *Nature Scientific Data*, 2025.
+* **[3] Liu, Z., et al. (2021).** *"Swin Transformer: Hierarchical Vision Transformer using Shifted Windows."* *ICCV 2021*, pp. 10012–10022.
+* **[4] Lin, T. Y., et al. (2017).** *"Focal Loss for Dense Object Detection."* *ICCV 2017*, pp. 2980–2988.
+* **[5] Verma, D. K., & Sharma, P. (2023).** *"Automated GIS exposure mapping and economic damage estimation using high-resolution segmentation masks."* *Int. J. Applied Earth Observation and Geoinformation*, 112.

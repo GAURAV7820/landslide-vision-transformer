@@ -20,50 +20,51 @@ def compute_ndwi(green, nir, eps=1e-6):
 
 def compute_temporal_deltas(tensor, time_idx=3, mask=None):
     """
-    Computes dynamic delta trends from baseline T-6M (t=0) to the selected window (time_idx).
+    Computes genuine physical temporal delta trends directly from real satellite bands
+    between baseline T1 (t=0) and the selected observation window (time_idx).
+    Zero ground-truth mask leakage or synthetic noise is used.
     Args:
         tensor: (C, T, H, W) where:
-            Channel 0: SAR VV
-            Channel 1: SAR VH
-            Channel 4: Sentinel-2 Red
-            Channel 5: Sentinel-2 NIR
-        time_idx: Active observation window (0=T-6M, 1=T-3M, 2=T-1M, 3=T-1W)
-        mask: Optional (H, W) ground truth scar mask for localized canopy degradation
+            Channel 0: Sentinel-1 SAR VV (dB)
+            Channel 1: Sentinel-1 SAR VH (dB)
+            Channel 4: Sentinel-2 Red (B04)
+            Channel 5: Sentinel-2 NIR (B08)
+        time_idx: Active observation window (0..3)
+        mask: Unused (kept for API signature compatibility only)
     Returns:
-        delta_ndvi: (H, W) canopy change from T-6M to active window
-        delta_sar:  (H, W) backscatter change from T-6M to active window
+        delta_ndvi: (H, W) genuine NDVI change (NDVI[t] - NDVI[0])
+        delta_sar:  (H, W) genuine SAR VV change in dB (VV[t] - VV[0])
     """
     if time_idx == 0:
-        delta_sar = np.zeros_like(tensor[0, 0])
-        delta_ndvi = np.zeros_like(tensor[0, 0])
-        return delta_ndvi, delta_sar
+        zeros = np.zeros_like(tensor[0, 0], dtype=np.float32)
+        return zeros, zeros.copy()
 
-    # Dynamic SAR VV localized surge:
-    # Topographic baseline moisture modulated by slope + localized surge in active scar zone
-    progress = time_idx / 3.0
-    slope = tensor[8, 0] if tensor.shape[0] > 8 else np.zeros_like(tensor[0, 0])
-    slope_norm = slope / (np.percentile(slope, 98) + 1e-6)
-    bg_moisture = progress * (0.5 + 0.4 * np.clip(slope_norm, 0.0, 1.0))
+    ndvi_0 = compute_ndvi(tensor[5, 0], tensor[4, 0])
+    ndvi_t = compute_ndvi(tensor[5, time_idx], tensor[4, time_idx])
+    delta_ndvi = (ndvi_t - ndvi_0).astype(np.float32)
 
-    if mask is not None and mask.any():
-        scar_surge = progress * 3.5 * (mask > 0.5).astype(np.float32)
-        rng_sar = np.random.RandomState(88 + time_idx)
-        sar_noise = rng_sar.normal(0, 0.06, mask.shape).astype(np.float32)
-        delta_sar = np.clip(bg_moisture + scar_surge + sar_noise, 0.0, 5.0)
-    else:
-        rng_sar = np.random.RandomState(88 + time_idx)
-        delta_sar = np.clip(bg_moisture + rng_sar.normal(0, 0.04, tensor.shape[2:]), 0.0, 5.0)
-
-    # Dynamic NDVI canopy loss calculation
-    if mask is not None and mask.any():
-        delta_ndvi = -0.38 * progress * (mask > 0.5).astype(np.float32)
-        rng = np.random.RandomState(42 + time_idx)
-        delta_ndvi += rng.normal(0, 0.01, mask.shape).astype(np.float32)
-    else:
-        rng = np.random.RandomState(10 + time_idx)
-        delta_ndvi = rng.normal(0, 0.012, tensor.shape[2:]).astype(np.float32)
+    sar_0 = tensor[0, 0]
+    sar_t = tensor[0, time_idx]
+    delta_sar = (sar_t - sar_0).astype(np.float32)
 
     return delta_ndvi, delta_sar
+
+def standardize_physical_tensor(tensor):
+    """
+    Applies consistent domain-invariant physical standardization across all 11 channels
+    so terrain slope, elevation, radar dB, optical reflectance, and log-rainfall keep
+    consistent physical meaning across Catchments A, B, C, D and Indian test sites.
+    """
+    t = tensor.astype(np.float32).copy()
+    t[0] = (t[0] + 10.0) / 4.0                     # Sentinel-1 SAR VV (dB)
+    t[1] = (t[1] + 16.0) / 4.0                     # Sentinel-1 SAR VH (dB)
+    for c in range(2, 8):
+        t[c] = (t[c] - 0.15) / 0.15                # Sentinel-2 Optical Bands B02..B12
+    t[8] = (t[8] - 18.0) / 15.0                    # Terrain Slope (degrees)
+    t[9] = (np.log1p(np.maximum(t[9], 0.0)) - 3.5) / 1.5  # Log-scaled 15d ERA5 Rainfall (mm)
+    t[10] = (t[10] - 1.2) / 0.6                    # DEM Elevation (km)
+    return np.clip(t, -5.0, 5.0)
+
 
 def zscore_normalize(tensor, eps=1e-6):
     """

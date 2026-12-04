@@ -39,13 +39,14 @@ if TORCH_AVAILABLE:
                 nn.Linear(embed_dim * 2, embed_dim)
             )
 
-        def forward(self, x):
+        def forward(self, x, return_weights=False):
             """
             Args:
                 x: Spatio-temporal tensor of shape (B, T, C, H, W)
+                return_weights: If True, also returns mean temporal attention importances (B, T)
             Returns:
                 fused_spatial: (B, C, H, W) spatially aligned representation weighted by temporal attention
-                temporal_weights: (B, num_heads, T, T) attention map across time
+                (optional) temporal_importance: (B, T) normalized temporal weights across T windows
             """
             B, T, C, H, W = x.shape
 
@@ -56,8 +57,9 @@ if TORCH_AVAILABLE:
             k = self.k_proj(x_seq)
             v = self.v_proj(x_seq)
 
-            # Self-attention over temporal dimension T
-            attn_out, weights = self.attn(q, k, v)
+            # Self-attention over temporal dimension T (Vaswani et al., 2017)
+            attn_out, weights = self.attn(q, k, v, need_weights=True, average_attn_weights=True)
+            # weights shape: (B * H * W, T_q, T_k) -> average over query axis & spatial pixels -> (B, T)
             x_seq = self.norm1(x_seq + attn_out)
 
             # Feed-forward block
@@ -67,8 +69,14 @@ if TORCH_AVAILABLE:
             # Reshape back: (B, H, W, T, C)
             x_fused = x_seq.reshape(B, H, W, T, C).permute(0, 4, 3, 1, 2)  # (B, C, T, H, W)
 
-            # Aggregate across temporal dimension (weighted pool / mean)
+            # Aggregate across temporal dimension
             fused_spatial = torch.mean(x_fused, dim=2)  # (B, C, H, W)
+
+            if return_weights:
+                # Incoming key importance averaged across spatial locations and queries
+                w_spatial = weights.mean(dim=1).reshape(B, H, W, T).mean(dim=(1, 2))  # (B, T)
+                w_spatial = w_spatial / (w_spatial.sum(dim=-1, keepdim=True) + 1e-8)
+                return fused_spatial, w_spatial
 
             return fused_spatial
 else:
