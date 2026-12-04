@@ -6,6 +6,7 @@ Loads (C x T x H x W) = (11 x 4 x 256 x 256) multi-modal tensors and returns:
 - label: FloatTensor of shape (1,) (Binary slide occurrence label)
 """
 import glob
+import json
 import os
 import numpy as np
 from .preprocessing import standardize_physical_tensor
@@ -20,17 +21,19 @@ except ImportError:
 
 
 class LandslideDataset(Dataset):
-    def __init__(self, data_dir="./data/processed", split="train", augment=False, cache_in_ram=True):
+    def __init__(self, data_dir="./data/processed", split="train", augment=False, cache_in_ram=True, return_event_flags=False):
         """
         Args:
             data_dir: Path to processed dataset directory (default: './data/processed')
             split: 'train', 'test_holdout', or 'test_india'
             augment: Whether to apply spatial flips/rotations during training
             cache_in_ram: Pre-standardize and cache tensors in memory for fast multi-epoch training
+            return_event_flags: If True, also yields 4-step factual post-event flags (s2_dates[k] >= event_date)
         """
         self.data_dir = data_dir
         self.split = split
         self.augment = augment
+        self.return_event_flags = return_event_flags
 
         search_path = os.path.join(data_dir, split, "*", "*.npz")
         self.file_list = sorted(glob.glob(search_path))
@@ -44,18 +47,27 @@ class LandslideDataset(Dataset):
         tensor = standardize_physical_tensor(data["tensor"])  # (11, 4, 256, 256)
         mask = data["mask"].astype(np.float32)                # (256, 256)
         label = np.float32(data["label"])                     # 0.0 or 1.0
-        return tensor, mask, label
+        event_flags = np.zeros(4, dtype=np.float32)
+        if label >= 0.5 and "metadata_json" in data:
+            meta = json.loads(str(data["metadata_json"]))
+            ev = meta.get("event_date", "")
+            s2_dates = meta.get("s2_dates", [])
+            if ev and len(s2_dates) == 4:
+                event_flags = np.array([1.0 if d >= ev else 0.0 for d in s2_dates], dtype=np.float32)
+            else:
+                event_flags[3] = 1.0
+        return tensor, mask, label, event_flags
 
     def __len__(self):
         return len(self.file_list)
 
     def __getitem__(self, idx):
         if self.cache is not None:
-            tensor, mask, label = self.cache[idx]
+            tensor, mask, label, event_flags = self.cache[idx]
             tensor = tensor.copy()
             mask = mask.copy()
         else:
-            tensor, mask, label = self._load_item(self.file_list[idx])
+            tensor, mask, label, event_flags = self._load_item(self.file_list[idx])
 
         if self.augment:
             if np.random.rand() > 0.5:
@@ -69,18 +81,22 @@ class LandslideDataset(Dataset):
             tensor_torch = torch.from_numpy(tensor)
             mask_torch = torch.from_numpy(mask).unsqueeze(0)  # (1, 256, 256)
             label_torch = torch.tensor([label], dtype=torch.float32)
+            if self.return_event_flags:
+                return tensor_torch, mask_torch, label_torch, torch.from_numpy(event_flags)
             return tensor_torch, mask_torch, label_torch
 
+        if self.return_event_flags:
+            return tensor, np.expand_dims(mask, 0), label, event_flags
         return tensor, np.expand_dims(mask, 0), label
 
 
-def get_dataloaders(data_dir="./data/processed", batch_size=4, num_workers=0):
+def get_dataloaders(data_dir="./data/processed", batch_size=4, num_workers=0, return_event_flags=False):
     """Returns (train_loader, val_holdout_loader)."""
     if not TORCH_AVAILABLE:
         raise RuntimeError("PyTorch must be installed to create DataLoaders.")
 
-    train_dataset = LandslideDataset(data_dir, split="train", augment=True)
-    test_dataset = LandslideDataset(data_dir, split="test_holdout", augment=False)
+    train_dataset = LandslideDataset(data_dir, split="train", augment=True, return_event_flags=return_event_flags)
+    test_dataset = LandslideDataset(data_dir, split="test_holdout", augment=False, return_event_flags=False)
 
     train_loader = DataLoader(
         train_dataset,
@@ -101,21 +117,23 @@ def get_dataloaders(data_dir="./data/processed", batch_size=4, num_workers=0):
     return train_loader, test_loader
 
 
-def build_causal_prefix_batch(tensors, masks, labels):
+def build_causal_prefix_batch(tensors, masks, labels, event_flags=None):
     """
     Constructs a matching causal prefix batch (padding future timesteps with t=k)
-    so training includes sequential early-warning inputs alongside full [T1..T4] passes:
-    - Stable control patches (label == 0): random prefix k in {0, 1, 2} keeps target (0, 0).
-    - Landslide patches (label == 1): early dry-season baseline k = 0 has target (0, 0),
-      ensuring predictions respond to multi-temporal evolution rather than static elevation.
+    using exact factual event-date causality on training samples:
+    - Samples a causal window k in {0, 1, 2} (T1, T2, T3).
+    - If event_flags[b, k] == 1 (s2_dates[k] >= event_date), keeps (mask, label=1).
+    - Otherwise (pre-event pass or negative control slope), sets target (0, 0).
     """
     t_pref = tensors.clone()
     m_pref = masks.clone()
     l_pref = labels.clone()
     B = tensors.shape[0]
     for b in range(B):
-        k = int(np.random.randint(0, 3)) if float(labels[b].item()) < 0.5 else 0
+        k = int(np.random.randint(0, 3))
         t_pref[b, :, k + 1 :, :, :] = t_pref[b, :, k : k + 1, :, :]
-        m_pref[b].zero_()
-        l_pref[b].zero_()
+        occurred = bool(event_flags is not None and float(event_flags[b, k].item()) >= 0.5)
+        if not occurred:
+            m_pref[b].zero_()
+            l_pref[b].zero_()
     return t_pref, m_pref, l_pref

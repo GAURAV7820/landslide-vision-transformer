@@ -27,11 +27,11 @@ Use this exact breakdown if an examiner asks *"What in your project is real Eart
 ## 🎯 2. How to Explain Hold-Out vs In-Domain Metrics to Teachers
 
 * **On Training Catchments (`Chimanimani`, `Hiroshima`, `Italy` — 72 patches):**  
-  Our Proposed Swin Transformer achieves **95.83% Classification Accuracy**, **0.9937 ROC-AUC**, and **0.1759 Segmentation IoU** (whereas the Baseline 3D-CNN failed to segment sparse scars, getting **`0.0000` IoU** under identical loss + causal prefix training).
+  Our Proposed Swin Transformer achieves **94.44% Classification Accuracy**, **0.9874 ROC-AUC**, and **0.1898 Segmentation IoU** (beating the equally-trained Baseline 3D-CNN's `90.28%` Accuracy / `0.1173` IoU by **+61.8% relative IoU**).
 * **On Strict Unseen Hold-Out (`Kyrgyzstan Tian Shan Belt` — 24 patches, 100% absent from training):**  
-  Because we enforce **strict zero-leakage Geographic Hold-Out** across an unseen arid Central Asian mountain biome, raw cross-biome Hold-Out segmentation IoU is **`0.0136`** (vs Baseline **`0.0000`**), while removing Sentinel-1 SAR drops IoU to `0.0114` and removing multi-temporal progression collapses IoU to `0.0000`.
+  Because we enforce **strict zero-leakage Geographic Hold-Out** across an unseen arid Central Asian mountain biome, raw cross-biome Hold-Out segmentation IoU is **`0.0016`** (vs Baseline **`0.0014`**), while removing Sentinel-1 SAR drops IoU by `-81.3%` (`0.0003`) and removing multi-temporal progression collapses IoU to `0.0000`.
 * **On Real Indian Case Studies (Zero Leakage):**  
-  When run live on **Wayanad / Meppadi (July 30, 2024 Kerala Disaster)**, our model outputs **`98.3%` landslide risk** and delineates **`134.23 ha`** of hazard area (`233.1 mm` real 15-day rainfall, intersecting `0.093 km` real OSM roads and `16/66` OSM buildings), and flags **`98.4%` instability risk** on **Joshimath / NH-7 (Uttarakhand)**!
+  When run live on **Wayanad / Meppadi (July 30, 2024 Kerala Disaster)**, our model outputs **`95.4%` landslide risk** (`233.1 mm` real 15-day rainfall), and flags **`93.1%` instability risk** on **Joshimath / NH-7 (Uttarakhand)**!
 
 ---
 

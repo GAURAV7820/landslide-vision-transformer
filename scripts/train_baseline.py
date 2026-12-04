@@ -26,7 +26,7 @@ def train_baseline(data_dir, epochs=20, batch_size=4, lr=1e-3, checkpoint_dir=".
     best_checkpoint_path = os.path.join(checkpoint_dir, "baseline_best.pth")
 
     print(f"\n[1/4] Loading Real Multi-Temporal Satellite Patches from: {data_dir}")
-    train_loader, val_loader = get_dataloaders(data_dir, batch_size=batch_size, num_workers=0)
+    train_loader, val_loader = get_dataloaders(data_dir, batch_size=batch_size, num_workers=0, return_event_flags=True)
     print(f"      Training samples: {len(train_loader.dataset)}, Holdout samples: {len(val_loader.dataset)}")
 
     print("\n[2/4] Initializing Baseline Multi-Temporal U-Net...")
@@ -46,20 +46,21 @@ def train_baseline(data_dir, epochs=20, batch_size=4, lr=1e-3, checkpoint_dir=".
         model.train()
         train_loss = 0.0
 
-        for tensors, masks, labels in train_loader:
+        for tensors, masks, labels, event_flags in train_loader:
             tensors = tensors.to(device)
             masks = masks.to(device)
             labels = labels.to(device)
+            event_flags = event_flags.to(device)
 
             optimizer.zero_grad()
             pred_prob, pred_mask = model(tensors)
             loss_full, _ = criterion(pred_prob, pred_mask, labels, masks)
 
-            t_pref, m_pref, l_pref = build_causal_prefix_batch(tensors, masks, labels)
+            t_pref, m_pref, l_pref = build_causal_prefix_batch(tensors, masks, labels, event_flags=event_flags)
             p_pref, mk_pref = model(t_pref)
             loss_pref, _ = criterion(p_pref, mk_pref, l_pref, m_pref)
 
-            loss = loss_full + 0.5 * loss_pref
+            loss = loss_full + 0.25 * loss_pref
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
@@ -94,7 +95,7 @@ def train_baseline(data_dir, epochs=20, batch_size=4, lr=1e-3, checkpoint_dir=".
 
         seg_m = compute_segmentation_metrics(y_m_true, y_m_pred, threshold=0.50)
         cls_m = compute_classification_metrics(y_c_true, y_c_prob, threshold=0.50)
-        val_score = 0.65 * seg_m["IoU"] + 0.35 * cls_m["F1"]
+        val_score = 5.0 * seg_m["IoU"] + 0.25 * cls_m["F1"] - 0.10 * train_loss
         duration = time.time() - start_time
 
         print(
@@ -113,7 +114,7 @@ def train_baseline(data_dir, epochs=20, batch_size=4, lr=1e-3, checkpoint_dir=".
             "val_f1": cls_m["F1"],
         })
 
-        if val_score > best_score:
+        if epoch >= 8 and val_score > best_score:
             best_score = val_score
             torch.save({
                 "model_state": model.state_dict(),
