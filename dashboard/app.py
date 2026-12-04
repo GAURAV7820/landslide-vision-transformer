@@ -148,7 +148,33 @@ real_region_name = active_meta["region_name"]
 
 available_files = sorted(glob.glob(os.path.join(base_data_dir, data_split, selected_catchment, "*.npz")))
 patch_options = [os.path.basename(f) for f in available_files]
-selected_patch_name = st.sidebar.selectbox("Satellite Spatial Patch (256x256):", patch_options)
+patch_tags = {}
+default_patch_idx = 0
+first_pos_found = False
+for idx_f, fp_opt in enumerate(available_files):
+    pname = os.path.basename(fp_opt)
+    try:
+        with np.load(fp_opt) as d_opt:
+            lbl_opt = float(d_opt["label"])
+            has_gt_opt = bool(d_opt["has_gt_mask"]) if "has_gt_mask" in d_opt else (lbl_opt >= 0.0)
+        if not has_gt_opt:
+            patch_tags[pname] = f"{pname} [Validation Site]"
+        elif lbl_opt >= 0.5:
+            patch_tags[pname] = f"{pname} [Landslide Scar]"
+            if not first_pos_found:
+                default_patch_idx = idx_f
+                first_pos_found = True
+        else:
+            patch_tags[pname] = f"{pname} [Stable Control]"
+    except Exception:
+        patch_tags[pname] = pname
+
+selected_patch_name = st.sidebar.selectbox(
+    "Satellite Spatial Patch (256x256):",
+    patch_options,
+    index=default_patch_idx,
+    format_func=lambda name: patch_tags.get(name, name),
+)
 file_path = os.path.join(base_data_dir, data_split, selected_catchment, selected_patch_name)
 
 data = np.load(file_path)
@@ -401,11 +427,21 @@ with tab1:
             if has_gt_mask:
                 st.markdown("**Ground Truth Scar Extent**")
                 fig_gt, ax_gt = plt.subplots(figsize=(4, 4))
-                ax_gt.imshow(mask, cmap="Reds", vmin=0.0, vmax=1.0)
+                if label >= 0.5:
+                    ax_gt.imshow(mask, cmap="Reds", vmin=0.0, vmax=1.0)
+                    gt_status = f"Annotated Landslide Scar ({int((mask > 0.5).sum())} px)"
+                else:
+                    ax_gt.imshow(np.zeros_like(mask), cmap="Greys", vmin=0.0, vmax=1.0)
+                    ax_gt.text(
+                        mask.shape[1] * 0.5, mask.shape[0] * 0.5,
+                        "NO LANDSLIDE EVENT\nConfirmed Stable Slope\n(0 Scar Pixels)",
+                        ha="center", va="center", color="#334155", fontsize=9, fontweight="bold",
+                        bbox=dict(boxstyle="round,pad=0.4", facecolor="#f1f5f9", edgecolor="#94a3b8"),
+                    )
+                    gt_status = "Confirmed Stable Slope (0 px)"
                 plt.axis("off")
                 fig_gt.tight_layout()
                 _render_fig(fig_gt)
-                gt_status = "Annotated Landslide Scar" if label == 1.0 else "Confirmed Stable Slope (0 px)"
                 st.caption(f"Sen12Landslides Label: {gt_status}")
             else:
                 st.markdown("**Real NDVI (Vegetation Health)**")

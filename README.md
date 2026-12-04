@@ -93,22 +93,22 @@ python scripts/run_ablations.py
 ### 1. Training Catchments Convergence (72 patches: Chimanimani, Hiroshima, Italy)
 | Model | Classification Acc | ROC-AUC | F1-Score | Segmentation IoU | Dice |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Baseline (3D-CNN / U-Net)** | — | — | — | 0.0000 | 0.0000 |
-| **Proposed (Swin ViT + Temp Attn)** | **95.83%** | **0.9630** | **0.9639** | **0.2433** | **0.3914** |
+| **Baseline (3D-CNN / U-Net)** | 91.67% | 0.9788 | 0.9268 | 0.0000 | 0.0000 |
+| **Proposed (Swin ViT + Temp Attn)** | **95.83%** | **0.9937** | **0.9647** | **0.1759** | **0.2992** |
 
 ### 2. Strict Unseen Cross-Biome Hold-Out (Catchment D: Kyrgyzstan Tian Shan, 24 unseen patches)
 | Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Delta |
 | :--- | :---: | :---: | :---: |
-| **Segmentation IoU** | 0.0000 | **0.0222** | **+0.0222 (abs)** |
-| **Segmentation Dice** | 0.0000 | **0.0434** | **+0.0434 (abs)** |
-| **ROC-AUC (Slide-Level)** | 0.7857 | **0.5571** | -29.1% |
-| **Accuracy / Recall / F1** | 0.6250 / 1.0000 / 0.7568 | **0.6250 / 1.0000 / 0.7568** | 0.0% |
+| **Segmentation IoU** | 0.0000 | **0.0136** | **+0.0136 (abs)** |
+| **Segmentation Dice** | 0.0000 | **0.0269** | **+0.0269 (abs)** |
+| **ROC-AUC (Slide-Level)** | 0.3714 | **0.3286** | -11.5% |
+| **Accuracy / Recall / F1** | 0.6250 / 1.0000 / 0.7568 | **0.4167 / 0.6429 / 0.5625** | -33.3% / -35.7% / -25.7% |
 
 ### 3. Real Indian Cross-Regional Case Studies (Microsoft Planetary Computer + ERA5 + Real OSM)
-* **Wayanad / Meppadi (Kerala Western Ghats, July 30, 2024 Event):** Predicted Risk **`96.6%`**, Hazard Area **`1.09 ha`**, Peak 15d Rain **`233.1 mm`** (9 real OSM roads & 66 real buildings mapped).
-* **Joshimath / NH-7 Alaknanda Slope (Uttarakhand):** Predicted Risk **`98.8%`**, Peak 15d Rain **`123.4 mm`** (37 real OSM roads & 2 real buildings mapped).
-* **Rudraprayag / NH-107 Mandakini Corridor (Uttarakhand):** Predicted Risk **`11.2%`**, Peak 15d Rain **`159.0 mm`** (10 real OSM roads & 32 real buildings mapped).
-* **Uttarkashi / NH-34 Bhagirathi Corridor (Uttarakhand):** Predicted Risk **`0.7%`**, Hazard Area **`0.02 ha`** (105 real OSM roads & 35 real buildings mapped).
+* **Wayanad / Meppadi (Kerala Western Ghats, July 30, 2024 Event):** Predicted Risk **`98.3%`**, Hazard Area **`134.23 ha`**, Peak 15d Rain **`233.1 mm`** (`0.093 km` OSM roads & `16/66` OSM buildings flagged).
+* **Joshimath / NH-7 Alaknanda Slope (Uttarakhand):** Predicted Risk **`98.4%`**, Peak 15d Rain **`123.4 mm`** (37 real OSM roads & 2 real buildings mapped).
+* **Rudraprayag / NH-107 Mandakini Corridor (Uttarakhand):** Predicted Risk **`98.2%`**, Peak 15d Rain **`159.0 mm`** (10 real OSM roads & 32 real buildings mapped).
+* **Uttarkashi / NH-34 Bhagirathi Corridor (Uttarakhand):** Predicted Risk **`97.4%`**, Peak 15d Rain **`98.9 mm`** (105 real OSM roads & 35 real buildings mapped).
 
 ---
 

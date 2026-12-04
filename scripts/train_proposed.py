@@ -11,7 +11,7 @@ import numpy as np
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.utils.device import get_device, print_hardware_summary
-from src.data_pipeline.dataset import get_dataloaders
+from src.data_pipeline.dataset import get_dataloaders, build_causal_prefix_batch
 from src.models.landslide_swin_model import LandslideSwinModel
 from src.loss.compound_loss import CompoundLandslideLoss
 from src.utils.metrics import compute_segmentation_metrics, compute_classification_metrics
@@ -55,7 +55,13 @@ def train_proposed(data_dir, epochs=15, batch_size=4, lr=3e-4, checkpoint_dir=".
 
             optimizer.zero_grad()
             pred_prob, pred_mask = model(tensors)
-            loss, _ = criterion(pred_prob, pred_mask, labels, masks)
+            loss_full, _ = criterion(pred_prob, pred_mask, labels, masks)
+
+            t_pref, m_pref, l_pref = build_causal_prefix_batch(tensors, masks, labels)
+            p_pref, mk_pref = model(t_pref)
+            loss_pref, _ = criterion(p_pref, mk_pref, l_pref, m_pref)
+
+            loss = loss_full + 0.5 * loss_pref
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()

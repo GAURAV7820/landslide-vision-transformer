@@ -99,3 +99,23 @@ def get_dataloaders(data_dir="./data/processed", batch_size=4, num_workers=0):
     )
 
     return train_loader, test_loader
+
+
+def build_causal_prefix_batch(tensors, masks, labels):
+    """
+    Constructs a matching causal prefix batch (padding future timesteps with t=k)
+    so training includes sequential early-warning inputs alongside full [T1..T4] passes:
+    - Stable control patches (label == 0): random prefix k in {0, 1, 2} keeps target (0, 0).
+    - Landslide patches (label == 1): early dry-season baseline k = 0 has target (0, 0),
+      ensuring predictions respond to multi-temporal evolution rather than static elevation.
+    """
+    t_pref = tensors.clone()
+    m_pref = masks.clone()
+    l_pref = labels.clone()
+    B = tensors.shape[0]
+    for b in range(B):
+        k = int(np.random.randint(0, 3)) if float(labels[b].item()) < 0.5 else 0
+        t_pref[b, :, k + 1 :, :, :] = t_pref[b, :, k : k + 1, :, :]
+        m_pref[b].zero_()
+        l_pref[b].zero_()
+    return t_pref, m_pref, l_pref
