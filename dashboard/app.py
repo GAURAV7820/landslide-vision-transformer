@@ -10,6 +10,7 @@ Multi-Temporal Landslide Prediction & Segmentation Using Vision Transformers
   over Uttarakhand (Rudraprayag NH-107, Joshimath NH-7, Uttarkashi NH-34) & Kerala (Wayanad).
 """
 import glob
+import importlib
 import json
 import os
 import sys
@@ -20,6 +21,20 @@ import matplotlib.patches as patches
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+import src.data_pipeline.preprocessing
+importlib.reload(src.data_pipeline.preprocessing)
+import src.utils.osm_exposure
+importlib.reload(src.utils.osm_exposure)
+import src.models.swin_encoder
+importlib.reload(src.models.swin_encoder)
+import src.models.temporal_fusion
+importlib.reload(src.models.temporal_fusion)
+import src.models.dual_head
+importlib.reload(src.models.dual_head)
+import src.models.landslide_swin_model
+importlib.reload(src.models.landslide_swin_model)
+import src.models.baselines
+importlib.reload(src.models.baselines)
 from src.data_pipeline.preprocessing import (
     compute_ndvi, compute_ndwi, compute_temporal_deltas, compute_twi, standardize_physical_tensor
 )
