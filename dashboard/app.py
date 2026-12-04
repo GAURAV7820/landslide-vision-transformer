@@ -431,20 +431,18 @@ with tab1:
         with res_col2:
             st.markdown("**Predicted Mask**")
             fig_mask, ax_mask = plt.subplots(figsize=(4, 4))
-            pred_overlay = np.ma.masked_where(active_mask < 0.30, active_mask)
-            ax_mask.imshow(np.zeros_like(active_mask), cmap="Greys", vmin=0.0, vmax=1.0)
-            ax_mask.imshow(pred_overlay, cmap="YlOrRd", vmin=0.30, vmax=1.0)
+            pred_clean = np.where(active_mask >= 0.50, active_mask, 0.0)
+            ax_mask.imshow(pred_clean, cmap="Reds", vmin=0.0, vmax=1.0)
             iou_note = ""
             if has_gt_mask and label >= 0.5 and (not event_date or s2_dates[time_idx] >= event_date):
                 gt_bin = mask > 0.5
                 pred_bin = active_mask >= 0.5
                 patch_iou = float((pred_bin & gt_bin).sum()) / float((pred_bin | gt_bin).sum() + 1e-6)
-                ax_mask.contour(gt_bin.astype(float), levels=[0.5], colors=["#0284c7"], linewidths=1.2)
-                iou_note = f" | IoU vs GT (blue outline): {patch_iou:.3f}"
+                iou_note = f" | IoU vs GT: {patch_iou:.3f}"
             plt.axis("off")
             fig_mask.tight_layout()
             _render_fig(fig_mask)
-            st.caption(f"Live PyTorch Output | Peak: {active_mask.max():.2f}{iou_note}")
+            st.caption(f"Live PyTorch (>=0.50) | Peak: {active_mask.max():.2f}{iou_note}")
 
         with res_col3:
             if has_gt_mask:
