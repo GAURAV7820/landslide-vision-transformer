@@ -172,7 +172,14 @@ s1_dates = meta_patch.get("s1_dates", s2_dates)
 c_lat = meta_patch.get("center_lat")
 c_lon = meta_patch.get("center_lon")
 event_date = meta_patch.get("event_date", "")
-coord_str = f"{c_lat:.4f}° N, {c_lon:.4f}° E" if (c_lat is not None and c_lon is not None) else "Georeferenced"
+if c_lat is not None and c_lon is not None:
+    lat_dir = "N" if c_lat >= 0 else "S"
+    lon_dir = "E" if c_lon >= 0 else "W"
+    coord_str = f"{abs(c_lat):.4f}° {lat_dir}, {abs(c_lon):.4f}° {lon_dir}"
+else:
+    coord_str = "Georeferenced"
+
+event_label = event_date if event_date else ("Stable Control Site (No Event)" if has_gt_mask else "Unlabeled Validation Site")
 
 st.sidebar.markdown(f"""
 ---
@@ -181,7 +188,7 @@ st.sidebar.markdown(f"""
 **📍 Real Geographic Region:**  
 `{real_region_name}`  
 **🌐 Real Coordinates:** `{coord_str}`  
-**📅 Event Date:** `{event_date if event_date else 'Unlabeled / Control Site'}`  
+**📅 Event Date:** `{event_label}`  
 **🗓️ Observation Dates:** `{s2_dates[0]} → {s2_dates[-1]}`  
 **⚡ Physical Context:**  
 `{active_meta['trigger']}`  
@@ -357,11 +364,11 @@ with tab1:
         st.pyplot(fig_traj)
 
         st.markdown("---")
-        st.markdown("### 3. Learned Temporal Attention ($Q \\cdot K^T$)")
+        st.markdown("### 3. Learned Temporal Attention")
         st.caption(
-            "Actual Q-K-V weights extracted directly from Swin TemporalAttentionFusion:"
+            "Actual Q·Kᵀ Scaled Dot-Product Attention weights extracted from Swin TemporalAttentionFusion:"
             if is_proposed else
-            "Baseline 3D-CNN uses uniform convolutional pooling (no Q-K-V temporal attention)."
+            "Baseline 3D-CNN uses uniform convolutional pooling (no Q·Kᵀ temporal attention)."
         )
         fig_attn, ax_attn = plt.subplots(figsize=(4.2, 2.1))
         bar_colors = ["#1f77b4", "#3b82f6", "#f59e0b", "#ef4444"] if is_proposed else ["#95a5a6"] * 4
@@ -387,7 +394,7 @@ with tab1:
             st.caption("100% Real 10m B04/B03/B02 reflectance")
 
         with res_col2:
-            st.markdown("**Predicted Hazard Mask**")
+            st.markdown("**Predicted Mask**")
             fig_mask, ax_mask = plt.subplots(figsize=(4, 4))
             ax_mask.imshow(active_mask, cmap="jet", vmin=0.0, vmax=1.0)
             plt.axis("off")
