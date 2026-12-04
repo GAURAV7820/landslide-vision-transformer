@@ -34,8 +34,8 @@ def train_baseline(data_dir, epochs=20, batch_size=4, lr=1e-3, checkpoint_dir=".
     total_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"      Trainable Parameters: {total_params:,}")
 
-    criterion = CompoundLandslideLoss(focal_weight=10.0, dice_weight=1.5, cls_weight=1.0)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+    criterion = CompoundLandslideLoss(focal_weight=15.0, dice_weight=1.5, cls_weight=1.0)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=3e-2)
 
     best_score = -1.0
     print(f"\n[3/4] Starting Baseline Real-Data Training for {epochs} Epochs on {device}...")
@@ -85,9 +85,9 @@ def train_baseline(data_dir, epochs=20, batch_size=4, lr=1e-3, checkpoint_dir=".
         y_c_true = np.concatenate(all_labels, axis=0)
         y_c_prob = np.concatenate(all_probs, axis=0)
 
-        seg_m = compute_segmentation_metrics(y_m_true, y_m_pred, threshold=0.35)
-        cls_m = compute_classification_metrics(y_c_true, y_c_prob, threshold=0.5)
-        val_score = 0.5 * seg_m["IoU"] + 0.5 * cls_m["F1"]
+        seg_m = compute_segmentation_metrics(y_m_true, y_m_pred, threshold=0.50)
+        cls_m = compute_classification_metrics(y_c_true, y_c_prob, threshold=0.50)
+        val_score = 0.65 * seg_m["IoU"] + 0.35 * cls_m["F1"]
         duration = time.time() - start_time
 
         print(

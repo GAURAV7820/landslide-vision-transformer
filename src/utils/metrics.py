@@ -102,10 +102,18 @@ def format_metrics_table(baseline_metrics, proposed_metrics):
             p_val = proposed_metrics[k]
             if k == "FNR":
                 # Lower is better for FNR
-                diff = ((b_val - p_val) / (b_val + 1e-6)) * 100
-                diff_str = f"-{abs(diff):.1f}% (Reduced Misses)"
+                if b_val < 1e-4 and p_val < 1e-4:
+                    diff_str = "0.0%"
+                elif b_val < 1e-4:
+                    diff_str = f"{p_val - b_val:+.4f} (abs)"
+                else:
+                    diff = ((b_val - p_val) / b_val) * 100
+                    diff_str = f"{-diff:+.1f}% (Misses)"
             else:
-                diff = ((p_val - b_val) / (b_val + 1e-6)) * 100
-                diff_str = f"+{diff:.1f}%"
+                if b_val < 1e-4:
+                    diff_str = f"{p_val - b_val:+.4f} (abs)" if p_val != b_val else "0.0%"
+                else:
+                    diff = ((p_val - b_val) / b_val) * 100
+                    diff_str = f"{diff:+.1f}%"
             rows.append(f"| **{k}** | {b_val:.4f} | **{p_val:.4f}** | {diff_str} |\n")
     return header + divider + "".join(rows)

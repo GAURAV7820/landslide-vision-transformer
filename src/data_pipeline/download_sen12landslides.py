@@ -19,7 +19,6 @@ import os
 import re
 import shutil
 import tarfile
-import time
 import datetime
 import numpy as np
 import requests
@@ -405,7 +404,7 @@ def ingest_sen12landslides(processed_dir="./data/processed", clean_old=True):
                 continue
 
             tensor, mask_256, label, meta = _process_aligned_pair(
-                s2_bytes_map[s2_bname], s1_bytes_map[item["id"]], folder, fetch_osm=False
+                s2_bytes_map[s2_bname], s1_bytes_map[item["id"]], folder, fetch_osm=True
             )
 
             save_path = os.path.join(out_dir, f"{item['id']}.npz")

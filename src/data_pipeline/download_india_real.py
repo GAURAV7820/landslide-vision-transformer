@@ -8,7 +8,6 @@ landslide corridors in Uttarakhand (Himalayas) and Kerala (Western Ghats).
 """
 import datetime
 import json
-import math
 import os
 import sys
 import numpy as np

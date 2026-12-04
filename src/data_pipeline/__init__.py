@@ -6,7 +6,7 @@ from .preprocessing import (
     compute_ndwi,
     compute_temporal_deltas,
     compute_twi,
-    zscore_normalize,
+    standardize_physical_tensor,
 )
 
 __all__ = [
@@ -18,5 +18,5 @@ __all__ = [
     "compute_ndwi",
     "compute_temporal_deltas",
     "compute_twi",
-    "zscore_normalize",
+    "standardize_physical_tensor",
 ]

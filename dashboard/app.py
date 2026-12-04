@@ -10,7 +10,6 @@ Multi-Temporal Landslide Prediction & Segmentation Using Vision Transformers
   over Uttarakhand (Rudraprayag NH-107, Joshimath NH-7, Uttarkashi NH-34) & Kerala (Wayanad).
 """
 import glob
-import importlib
 import json
 import os
 import sys
@@ -21,24 +20,16 @@ import matplotlib.patches as patches
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
-import src.data_pipeline.preprocessing
-importlib.reload(src.data_pipeline.preprocessing)
-import src.utils.osm_exposure
-importlib.reload(src.utils.osm_exposure)
-import src.models.swin_encoder
-importlib.reload(src.models.swin_encoder)
-import src.models.temporal_fusion
-importlib.reload(src.models.temporal_fusion)
-import src.models.dual_head
-importlib.reload(src.models.dual_head)
-import src.models.landslide_swin_model
-importlib.reload(src.models.landslide_swin_model)
-import src.models.baselines
-importlib.reload(src.models.baselines)
 from src.data_pipeline.preprocessing import (
     compute_ndvi, compute_ndwi, compute_temporal_deltas, compute_twi, standardize_physical_tensor
 )
 from src.utils.osm_exposure import compute_osm_exposure
+
+
+def _render_fig(fig):
+    """Renders Matplotlib figure and immediately closes it to prevent memory leaks."""
+    st.pyplot(fig)
+    plt.close(fig)
 
 st.set_page_config(
     page_title="LandslideVision - Multi-Temporal AI Early Warning",
@@ -361,7 +352,7 @@ with tab1:
         ax_traj.set_ylim(0, 105)
         ax_traj.grid(True, linestyle=":", alpha=0.5)
         fig_traj.tight_layout()
-        st.pyplot(fig_traj)
+        _render_fig(fig_traj)
 
         st.markdown("---")
         st.markdown("### 3. Learned Temporal Attention")
@@ -381,7 +372,7 @@ with tab1:
             ax_attn.annotate(f"{h_bar:.1f}%", xy=(bar.get_x() + bar.get_width() / 2, h_bar),
                              xytext=(0, 2), textcoords="offset points", ha="center", va="bottom", fontsize=7.5, weight="bold")
         fig_attn.tight_layout()
-        st.pyplot(fig_attn)
+        _render_fig(fig_attn)
 
     with col_right:
         st.markdown("### 4. Real Satellite Terrain vs Predicted Hazard Mask")
@@ -394,7 +385,7 @@ with tab1:
             ax_rgb.imshow(rgb_disp)
             plt.axis("off")
             fig_rgb.tight_layout()
-            st.pyplot(fig_rgb)
+            _render_fig(fig_rgb)
             st.caption(f"Real 10m B04/B03/B02 ({s2_dates[time_idx]})")
 
         with res_col2:
@@ -403,7 +394,7 @@ with tab1:
             ax_mask.imshow(active_mask, cmap="jet", vmin=0.0, vmax=1.0)
             plt.axis("off")
             fig_mask.tight_layout()
-            st.pyplot(fig_mask)
+            _render_fig(fig_mask)
             st.caption(f"Live PyTorch Output | Peak Prob: {active_mask.max():.2f}")
 
         with res_col3:
@@ -413,7 +404,7 @@ with tab1:
                 ax_gt.imshow(mask, cmap="Reds", vmin=0.0, vmax=1.0)
                 plt.axis("off")
                 fig_gt.tight_layout()
-                st.pyplot(fig_gt)
+                _render_fig(fig_gt)
                 gt_status = "Annotated Landslide Scar" if label == 1.0 else "Confirmed Stable Slope (0 px)"
                 st.caption(f"Sen12Landslides Label: {gt_status}")
             else:
@@ -423,7 +414,7 @@ with tab1:
                 ax_gt.imshow(ndvi_cur, cmap="RdYlGn", vmin=-0.1, vmax=0.8)
                 plt.axis("off")
                 fig_gt.tight_layout()
-                st.pyplot(fig_gt)
+                _render_fig(fig_gt)
                 st.caption("Indian Validation Target (Unlabeled site — no polygon mask; showing NDVI)")
 
         st.info(
@@ -443,7 +434,7 @@ with tab2:
         ax_rgb2.imshow(rgb_disp)
         plt.axis("off")
         fig_rgb2.tight_layout()
-        st.pyplot(fig_rgb2)
+        _render_fig(fig_rgb2)
         st.caption(f"Real 10m Optical ({s2_dates[time_idx]})")
 
     with col2:
@@ -455,7 +446,7 @@ with tab2:
         ax_vv.imshow(vv, cmap="inferno", vmin=vv_min, vmax=vv_max)
         plt.axis("off")
         fig_vv.tight_layout()
-        st.pyplot(fig_vv)
+        _render_fig(fig_vv)
         st.caption(f"Pass: {s1_dates[time_idx]} | Mean VV: **{vv.mean():.1f} dB**")
 
     with col3:
@@ -465,7 +456,7 @@ with tab2:
         ax_ndvi.imshow(ndvi, cmap="RdYlGn", vmin=-0.1, vmax=0.8)
         plt.axis("off")
         fig_ndvi.tight_layout()
-        st.pyplot(fig_ndvi)
+        _render_fig(fig_ndvi)
         st.caption(f"Date: {s2_dates[time_idx]} | Mean NDVI: **{ndvi.mean():.2f}**")
 
     with col4:
@@ -476,7 +467,7 @@ with tab2:
         ax_slope.imshow(slope, cmap="terrain")
         plt.axis("off")
         fig_slope.tight_layout()
-        st.pyplot(fig_slope)
+        _render_fig(fig_slope)
         st.caption(f"Mean Slope: **{slope.mean():.1f}°** | 15d ERA5 Rain: **{rain_val:.1f} mm**")
 
     st.markdown("---")
@@ -491,7 +482,7 @@ with tab2:
         plt.colorbar(cax, ax=ax_dn, orientation="horizontal", fraction=0.046, pad=0.04)
         plt.axis("off")
         fig_dn.tight_layout()
-        st.pyplot(fig_dn)
+        _render_fig(fig_dn)
         st.caption(f"Patch Mean Δ-NDVI: **{d_ndvi.mean():+.3f}** | Negative red shows canopy vegetation loss between real passes.")
 
     with t_col2:
@@ -501,7 +492,7 @@ with tab2:
         plt.colorbar(cax, ax=ax_ds, orientation="horizontal", fraction=0.046, pad=0.04)
         plt.axis("off")
         fig_ds.tight_layout()
-        st.pyplot(fig_ds)
+        _render_fig(fig_ds)
         st.caption(f"Patch Mean Δ-VV: **{d_sar.mean():+.2f} dB** | Direct Sentinel-1 backscatter change from T1 baseline.")
 
     st.markdown("---")
@@ -515,7 +506,7 @@ with tab2:
         plt.colorbar(cax_w, ax=ax_ndwi, orientation="horizontal", fraction=0.046, pad=0.04)
         plt.axis("off")
         fig_ndwi.tight_layout()
-        st.pyplot(fig_ndwi)
+        _render_fig(fig_ndwi)
         st.caption(f"Computed directly from Sentinel-2 (B03 - B08)/(B03 + B08) | Mean: **{ndwi_real.mean():+.3f}**")
 
     with h_col2:
@@ -526,7 +517,7 @@ with tab2:
         plt.colorbar(cax_t, ax=ax_twi, orientation="horizontal", fraction=0.046, pad=0.04)
         plt.axis("off")
         fig_twi.tight_layout()
-        st.pyplot(fig_twi)
+        _render_fig(fig_twi)
         st.caption(f"Computed from Copernicus DEM & Slope | Mean TWI: **{twi_real.mean():.2f}**")
 
 # TAB 3: Real OpenStreetMap GIS Exposure
@@ -592,7 +583,7 @@ with tab3:
         ax_osm.set_title(f"Real OSM Overlay: {real_region_name}", fontsize=9.5, color="black")
         plt.axis("off")
         fig_osm.tight_layout()
-        st.pyplot(fig_osm)
+        _render_fig(fig_osm)
 
     with col_info:
         st.markdown("#### 🚨 Disaster Vulnerability & Response Summary")
@@ -696,7 +687,7 @@ with tab4:
                 ax_bar.annotate(f"{hb:.1f}%", xy=(bar.get_x() + bar.get_width() / 2, hb),
                                 xytext=(0, 2), textcoords="offset points", ha="center", va="bottom", fontsize=7.5, weight="bold")
             fig_bar.tight_layout()
-            st.pyplot(fig_bar)
+            _render_fig(fig_bar)
 
         india_val = ev.get("india_validation", [])
         if india_val:

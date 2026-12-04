@@ -65,7 +65,8 @@ landslide-vision-transformer/
 │   ├── evaluate_models.py          # Live Hold-Out & Indian Validation Evaluation
 │   ├── run_ablations.py            # Live Empirical Ablation Study
 │   └── backfill_real_osm.py        # OpenStreetMap API v0.6 geometry populator
-├── evaluation_results.json         # Live computed metrics
+├── notebooks/
+│   └── landslide_demonstration.ipynb  # End-to-end real-data notebook demonstration
 ├── ablation_results.json           # Live empirical ablation metrics
 └── requirements.txt
 ```
@@ -92,16 +93,16 @@ python scripts/run_ablations.py
 ### 1. Training Catchments Convergence (72 patches: Chimanimani, Hiroshima, Italy)
 | Model | Classification Acc | ROC-AUC | F1-Score | Segmentation IoU | Dice |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Baseline (3D-CNN / U-Net)** | — | — | — | 0.0139 | — |
+| **Baseline (3D-CNN / U-Net)** | — | — | — | 0.0000 | 0.0000 |
 | **Proposed (Swin ViT + Temp Attn)** | **95.83%** | **0.9630** | **0.9639** | **0.2433** | **0.3914** |
 
 ### 2. Strict Unseen Cross-Biome Hold-Out (Catchment D: Kyrgyzstan Tian Shan, 24 unseen patches)
-| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Gain |
+| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Delta |
 | :--- | :---: | :---: | :---: |
-| **ROC-AUC** | 0.3143 | **0.5571** | **+77.3%** |
-| **Segmentation IoU** | 0.0092 | **0.0222** | **+141.3%** |
-| **Segmentation Dice** | 0.0182 | **0.0434** | **+138.5%** |
-| **Accuracy / Recall / F1** | 0.6250 / 1.0000 / 0.7568 | **0.6250 / 1.0000 / 0.7568** | — |
+| **Segmentation IoU** | 0.0000 | **0.0222** | **+0.0222 (abs)** |
+| **Segmentation Dice** | 0.0000 | **0.0434** | **+0.0434 (abs)** |
+| **ROC-AUC (Slide-Level)** | 0.7857 | **0.5571** | -29.1% |
+| **Accuracy / Recall / F1** | 0.6250 / 1.0000 / 0.7568 | **0.6250 / 1.0000 / 0.7568** | 0.0% |
 
 ### 3. Real Indian Cross-Regional Case Studies (Microsoft Planetary Computer + ERA5 + Real OSM)
 * **Wayanad / Meppadi (Kerala Western Ghats, July 30, 2024 Event):** Predicted Risk **`96.6%`**, Hazard Area **`1.09 ha`**, Peak 15d Rain **`233.1 mm`** (9 real OSM roads & 66 real buildings mapped).

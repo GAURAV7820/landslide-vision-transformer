@@ -35,12 +35,12 @@
     {
         "configuration": "4. Baseline Reference: Multi-Temporal 3D-CNN / U-Net",
         "accuracy": 0.625,
-        "roc_auc": 0.3143,
+        "roc_auc": 0.7857,
         "precision": 0.6087,
         "recall": 1.0,
         "f1_score": 0.7568,
-        "iou": 0.0092,
+        "iou": 0.0,
         "fnr": 0.0,
-        "finding": "Convolutional U-Net baseline achieves IoU 0.0092 and Accuracy 62.5% on unseen Catchment D."
+        "finding": "Convolutional U-Net baseline achieves IoU 0.0000 and Accuracy 62.5% on unseen Catchment D."
     }
 ]

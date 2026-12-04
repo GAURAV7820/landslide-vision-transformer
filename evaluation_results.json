@@ -10,14 +10,14 @@
     "num_train_patches": 72,
     "num_holdout_patches": 24,
     "train_baseline_metrics": {
-        "Accuracy": 0.7917,
-        "ROC-AUC": 0.8891,
-        "Precision": 0.7321,
-        "Recall": 1.0,
-        "F1": 0.8454,
-        "IoU": 0.0139,
-        "Dice": 0.0275,
-        "FNR": 0.0
+        "Accuracy": 0.8056,
+        "ROC-AUC": 0.8245,
+        "Precision": 0.8462,
+        "Recall": 0.8049,
+        "F1": 0.825,
+        "IoU": 0.0,
+        "Dice": 0.0,
+        "FNR": 0.1951
     },
     "train_proposed_metrics": {
         "Accuracy": 0.9583,
@@ -31,12 +31,12 @@
     },
     "baseline_metrics": {
         "Accuracy": 0.625,
-        "ROC-AUC": 0.3143,
+        "ROC-AUC": 0.7857,
         "Precision": 0.6087,
         "Recall": 1.0,
         "F1": 0.7568,
-        "IoU": 0.0092,
-        "Dice": 0.0182,
+        "IoU": 0.0,
+        "Dice": 0.0,
         "FNR": 0.0
     },
     "proposed_metrics": {
@@ -53,13 +53,13 @@
         "0": {
             "label": "T1_Early",
             "baseline": {
-                "Accuracy": 0.5833,
-                "ROC-AUC": 0.3714,
-                "Precision": 0.5833,
+                "Accuracy": 0.625,
+                "ROC-AUC": 0.6857,
+                "Precision": 0.6087,
                 "Recall": 1.0,
-                "F1": 0.7368,
-                "IoU": 0.0085,
-                "Dice": 0.0169,
+                "F1": 0.7568,
+                "IoU": 0.0,
+                "Dice": 0.0,
                 "FNR": 0.0
             },
             "proposed": {
@@ -76,14 +76,14 @@
         "1": {
             "label": "T2_Mid",
             "baseline": {
-                "Accuracy": 0.5417,
-                "ROC-AUC": 0.4786,
-                "Precision": 0.5652,
-                "Recall": 0.9286,
-                "F1": 0.7027,
-                "IoU": 0.0131,
-                "Dice": 0.0259,
-                "FNR": 0.0714
+                "Accuracy": 0.625,
+                "ROC-AUC": 0.6286,
+                "Precision": 0.6087,
+                "Recall": 1.0,
+                "F1": 0.7568,
+                "IoU": 0.0,
+                "Dice": 0.0,
+                "FNR": 0.0
             },
             "proposed": {
                 "Accuracy": 0.5833,
@@ -99,14 +99,14 @@
         "2": {
             "label": "T3_PreEvent",
             "baseline": {
-                "Accuracy": 0.5833,
-                "ROC-AUC": 0.3571,
-                "Precision": 0.5909,
-                "Recall": 0.9286,
-                "F1": 0.7222,
-                "IoU": 0.01,
-                "Dice": 0.0197,
-                "FNR": 0.0714
+                "Accuracy": 0.625,
+                "ROC-AUC": 0.7214,
+                "Precision": 0.6087,
+                "Recall": 1.0,
+                "F1": 0.7568,
+                "IoU": 0.0,
+                "Dice": 0.0,
+                "FNR": 0.0
             },
             "proposed": {
                 "Accuracy": 0.625,
@@ -123,12 +123,12 @@
             "label": "T4_Event",
             "baseline": {
                 "Accuracy": 0.625,
-                "ROC-AUC": 0.3143,
+                "ROC-AUC": 0.7857,
                 "Precision": 0.6087,
                 "Recall": 1.0,
                 "F1": 0.7568,
-                "IoU": 0.0092,
-                "Dice": 0.0182,
+                "IoU": 0.0,
+                "Dice": 0.0,
                 "FNR": 0.0
             },
             "proposed": {
@@ -233,5 +233,5 @@
             "osm_roads_blocked_km": 0.0
         }
     ],
-    "table_markdown": "| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Improvement (%) |\n| :--- | :---: | :---: | :---: |\n| **Accuracy** | 0.6250 | **0.6250** | +0.0% |\n| **ROC-AUC** | 0.3143 | **0.5571** | +77.3% |\n| **Precision** | 0.6087 | **0.6087** | +0.0% |\n| **Recall** | 1.0000 | **1.0000** | +0.0% |\n| **F1** | 0.7568 | **0.7568** | +0.0% |\n| **IoU** | 0.0092 | **0.0222** | +141.3% |\n| **Dice** | 0.0182 | **0.0434** | +138.5% |\n| **FNR** | 0.0000 | **0.0000** | -0.0% (Reduced Misses) |\n"
+    "table_markdown": "| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Improvement (%) |\n| :--- | :---: | :---: | :---: |\n| **Accuracy** | 0.6250 | **0.6250** | +0.0% |\n| **ROC-AUC** | 0.7857 | **0.5571** | -29.1% |\n| **Precision** | 0.6087 | **0.6087** | +0.0% |\n| **Recall** | 1.0000 | **1.0000** | +0.0% |\n| **F1** | 0.7568 | **0.7568** | +0.0% |\n| **IoU** | 0.0000 | **0.0222** | +0.0222 (abs) |\n| **Dice** | 0.0000 | **0.0434** | +0.0434 (abs) |\n| **FNR** | 0.0000 | **0.0000** | 0.0% |\n"
 }
