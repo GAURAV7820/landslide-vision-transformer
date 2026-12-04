@@ -6,7 +6,6 @@ Downloads REAL 4-window multi-temporal satellite stacks (Sentinel-1 SAR RTC + Se
 real 15-day cumulative ERA5 rainfall, and real OpenStreetMap roads & buildings for documented Indian
 landslide corridors in Uttarakhand (Himalayas) and Kerala (Western Ghats).
 """
-import datetime
 import json
 import os
 import sys
@@ -18,6 +17,7 @@ from rasterio.enums import Resampling
 from pyproj import Transformer
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+from src.data_pipeline.preprocessing import fetch_era5_rainfall_15d
 from src.utils.osm_exposure import fetch_real_osm_vectors
 
 STAC_URL = "https://planetarycomputer.microsoft.com/api/stac/v1/search"
@@ -133,30 +133,6 @@ def _search_best_stac_item(collection, bbox_wgs84, start_date, end_date, max_clo
     return feats[0]
 
 
-def _fetch_real_era5_rainfall(lat, lon, dates_str_list):
-    dates_list = [datetime.datetime.strptime(d, "%Y-%m-%d").date() for d in dates_str_list]
-    start_d = (min(dates_list) - datetime.timedelta(days=15)).strftime("%Y-%m-%d")
-    end_d = max(dates_list).strftime("%Y-%m-%d")
-    url = (
-        f"https://archive-api.open-meteo.com/v1/archive"
-        f"?latitude={lat:.4f}&longitude={lon:.4f}"
-        f"&start_date={start_d}&end_date={end_d}&daily=precipitation_sum&timezone=UTC"
-    )
-    try:
-        resp = requests.get(url, timeout=15)
-        if resp.status_code == 200:
-            daily = resp.json().get("daily", {})
-            rmap = {d: (float(v) if v is not None else 0.0) for d, v in zip(daily.get("time", []), daily.get("precipitation_sum", []))}
-            out = []
-            for td in dates_list:
-                s = sum(rmap.get((td - datetime.timedelta(days=k)).strftime("%Y-%m-%d"), 0.0) for k in range(15))
-                out.append(round(s, 2))
-            return out, "Open-Meteo ERA5 Historical Reanalysis"
-    except Exception:
-        pass
-    return [0.0, 0.0, 0.0, 0.0], "Open-Meteo ERA5 Unavailable"
-
-
 def ingest_india_case_studies(processed_dir="./data/processed"):
     print("=" * 75)
     print(" 100% REAL INDIAN HIMALAYAN & WESTERN GHATS VALIDATION INGESTION")
@@ -230,7 +206,7 @@ def ingest_india_case_studies(processed_dir="./data/processed"):
             continue
 
         # Real ERA5 rainfall & Real OSM Overpass vectors
-        rain_15d, rain_source = _fetch_real_era5_rainfall(c_lat, c_lon, s2_dates)
+        rain_15d, rain_source = fetch_era5_rainfall_15d(c_lat, c_lon, s2_dates)
         for t in range(4):
             tensor[9, t] = rain_15d[t]
 

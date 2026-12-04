@@ -6,8 +6,11 @@ Routines:
 - Genuine Multi-Temporal Delta Computation (T_active - T_baseline)
 - Topographic Wetness Index (TWI) = ln(a / tan(beta))
 - Domain-Invariant Physical Tensor Standardization across 11 channels
+- Historical 15-day ERA5 Antecedent Rainfall Fetcher (Open-Meteo Archive API)
 """
+import datetime
 import numpy as np
+import requests
 
 
 def compute_ndvi(nir, red, eps=1e-6):
@@ -76,3 +79,41 @@ def compute_twi(slope_deg, dem_m=None, eps=1e-5):
 
     twi = np.log((contributing_area + eps) / (tan_beta + eps))
     return np.clip(twi, 2.0, 18.0)
+
+
+def fetch_era5_rainfall_15d(lat, lon, dates_list):
+    """
+    Queries Open-Meteo Historical ERA5 Weather API for exact GPS (lat, lon)
+    and computes real 15-day cumulative antecedent rainfall (mm) ending on each date.
+    Accepts either datetime.date objects or 'YYYY-MM-DD' strings.
+    """
+    parsed_dates = [
+        datetime.datetime.strptime(d, "%Y-%m-%d").date() if isinstance(d, str) else d
+        for d in dates_list
+    ]
+    start_d = (min(parsed_dates) - datetime.timedelta(days=15)).strftime("%Y-%m-%d")
+    end_d = max(parsed_dates).strftime("%Y-%m-%d")
+    url = (
+        f"https://archive-api.open-meteo.com/v1/archive"
+        f"?latitude={lat:.4f}&longitude={lon:.4f}"
+        f"&start_date={start_d}&end_date={end_d}&daily=precipitation_sum&timezone=UTC"
+    )
+    try:
+        resp = requests.get(url, timeout=15)
+        if resp.status_code == 200:
+            daily = resp.json().get("daily", {})
+            rain_map = {
+                d: (float(v) if v is not None else 0.0)
+                for d, v in zip(daily.get("time", []), daily.get("precipitation_sum", []))
+            }
+            out = []
+            for target_d in parsed_dates:
+                cum = sum(
+                    rain_map.get((target_d - datetime.timedelta(days=delta)).strftime("%Y-%m-%d"), 0.0)
+                    for delta in range(15)
+                )
+                out.append(round(cum, 2))
+            return out, "Open-Meteo ERA5 Historical Reanalysis"
+    except Exception:
+        pass
+    return [0.0] * len(parsed_dates), "Open-Meteo ERA5 Unavailable"

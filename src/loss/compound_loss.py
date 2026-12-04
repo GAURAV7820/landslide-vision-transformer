@@ -13,7 +13,7 @@ except ImportError:
 
 if TORCH_AVAILABLE:
     class FocalLoss(nn.Module):
-        def __init__(self, alpha=0.88, gamma=2.0, eps=1e-6):
+        def __init__(self, alpha=0.80, gamma=2.0, eps=1e-6):
             super().__init__()
             self.alpha = alpha
             self.gamma = gamma
@@ -54,7 +54,7 @@ if TORCH_AVAILABLE:
             self.dice_weight = dice_weight
             self.cls_weight = cls_weight
 
-            self.focal_loss = FocalLoss(alpha=0.88, gamma=2.0)
+            self.focal_loss = FocalLoss(alpha=0.80, gamma=2.0)
             self.dice_loss = DiceLoss(smooth=1.0)
             self.bce_cls = nn.BCELoss()
 

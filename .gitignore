@@ -26,8 +26,5 @@ Thumbs.db
 *.swp
 *.swo
 
-# Downloaded Raw HDF5 Files (Large / intermediate)
-data/raw_landslide4sense/
-
 # Logs & Temporary Runs
 *.log

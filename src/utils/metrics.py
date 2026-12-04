@@ -91,7 +91,7 @@ def compute_classification_metrics(y_true, y_prob, threshold=0.5):
 
 def format_metrics_table(baseline_metrics, proposed_metrics):
     """
-    Generates a markdown comparison table for Phase 2 presentation.
+    Generates a markdown comparison table between Baseline and Proposed models.
     """
     header = "| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Improvement (%) |\n"
     divider = "| :--- | :---: | :---: | :---: |\n"

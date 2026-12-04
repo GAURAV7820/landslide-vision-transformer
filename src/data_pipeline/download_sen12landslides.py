@@ -27,6 +27,7 @@ from pyproj import Transformer
 
 import sys
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
+from src.data_pipeline.preprocessing import fetch_era5_rainfall_15d
 from src.utils.osm_exposure import fetch_real_osm_vectors
 
 BASE_SEN12_URL = "https://huggingface.co/datasets/paulhoehn/Sen12Landslides/resolve/main"
@@ -157,41 +158,6 @@ def _pick_four_cloud_free_indices(s2_file):
     return chosen
 
 
-def _fetch_real_era5_rainfall(lat, lon, dates_list):
-    """
-    Queries Open-Meteo Historical ERA5 Weather API for exact GPS (lat, lon)
-    and computes real 15-day cumulative antecedent rainfall (mm) ending on each date.
-    """
-    start_d = (min(dates_list) - datetime.timedelta(days=15)).strftime("%Y-%m-%d")
-    end_d = max(dates_list).strftime("%Y-%m-%d")
-    url = (
-        f"https://archive-api.open-meteo.com/v1/archive"
-        f"?latitude={lat:.4f}&longitude={lon:.4f}"
-        f"&start_date={start_d}&end_date={end_d}&daily=precipitation_sum&timezone=UTC"
-    )
-    try:
-        resp = requests.get(url, timeout=15)
-        if resp.status_code == 200:
-            daily = resp.json().get("daily", {})
-            api_dates = daily.get("time", [])
-            api_rain = daily.get("precipitation_sum", [])
-            rain_map = {
-                d: (float(v) if v is not None else 0.0)
-                for d, v in zip(api_dates, api_rain)
-            }
-            out = []
-            for target_d in dates_list:
-                cum = 0.0
-                for delta in range(15):
-                    key = (target_d - datetime.timedelta(days=delta)).strftime("%Y-%m-%d")
-                    cum += rain_map.get(key, 0.0)
-                out.append(round(cum, 2))
-            return out, "Open-Meteo ERA5 Historical Reanalysis"
-    except Exception:
-        pass
-    return [0.0, 0.0, 0.0, 0.0], "Open-Meteo ERA5 Unavailable (0.0 mm)"
-
-
 def _process_aligned_pair(s2_bytes, s1_bytes, catchment_name, fetch_osm=True):
     """Converts aligned Sentinel-2 + Sentinel-1 NetCDF files into a zero-leakage (11, 4, 256, 256) tensor."""
     with h5py.File(io.BytesIO(s2_bytes), "r") as fs2, h5py.File(io.BytesIO(s1_bytes), "r") as fs1:
@@ -215,7 +181,7 @@ def _process_aligned_pair(s2_bytes, s1_bytes, catchment_name, fetch_osm=True):
         c_lon = 0.5 * (min_lon + max_lon)
 
         # Real ERA5 15-day cumulative rainfall at exact patch lat/lon & dates
-        rain_15d, rain_source = _fetch_real_era5_rainfall(c_lat, c_lon, chosen_s2_dates)
+        rain_15d, rain_source = fetch_era5_rainfall_15d(c_lat, c_lon, chosen_s2_dates)
 
         # Real Copernicus DEM & computed Slope in degrees (pixel spacing ~ 5m after 256x256 resize of 1280m chip)
         dem_raw = fs2["DEM"][0].astype(np.float32)

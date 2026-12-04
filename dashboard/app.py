@@ -615,10 +615,10 @@ with tab3:
         fig_osm, ax_osm = plt.subplots(figsize=(6, 6))
         ax_osm.imshow(rgb_disp)
 
-        if active_mask.max() > 0.05:
+        if active_mask.max() >= 0.50:
             hazard_overlay = np.zeros((256, 256, 4), dtype=np.float32)
             hazard_overlay[..., 0] = 1.0
-            hazard_overlay[..., 3] = np.clip(active_mask * 0.65, 0.0, 0.75)
+            hazard_overlay[..., 3] = np.where(active_mask >= 0.50, np.clip(active_mask * 0.72, 0.35, 0.75), 0.0)
             ax_osm.imshow(hazard_overlay)
 
         real_hws = osm_vectors.get("highways", []) if osm_vectors else []

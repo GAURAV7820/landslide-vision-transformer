@@ -7,7 +7,6 @@ As specified in Section 5.7 of the project synopsis:
 try:
     import torch
     import torch.nn as nn
-    import torch.nn.functional as F
     TORCH_AVAILABLE = True
 except ImportError:
     TORCH_AVAILABLE = False

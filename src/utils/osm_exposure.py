@@ -383,7 +383,6 @@ def compute_osm_exposure(predicted_mask, catchment_key="Catchment_A_Chimanimani"
         "building_damage_cr": round(b_loss, 2),
         "road_damage_cr": round(r_loss, 2),
         "farmland_damage_cr": round(f_loss, 2),
-        "lifeline_damage_cr": 0.0,
         "affected_road_names": affected_road_names,
         "critical_assets": critical_assets,
         "impacted_building_boxes": impacted_building_boxes,
