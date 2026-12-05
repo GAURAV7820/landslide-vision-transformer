@@ -27,11 +27,11 @@ Use this exact breakdown if an examiner asks *"What in your project is real Eart
 ## 🎯 2. How to Explain Hold-Out vs In-Domain Metrics to Teachers
 
 * **On Training Catchments (`Chimanimani`, `Hiroshima`, `Italy` — 210 patches):**  
-  Our Proposed Swin Transformer achieves **89.52% Classification Accuracy**, **0.9558 ROC-AUC**, **0.9018 F1-Score**, and **0.3269 Segmentation IoU** (whereas equally-trained Baseline collapsed on sparse scar segmentation with **`0.0004` IoU**).
+  Our Proposed Swin Transformer achieves **87.62% Classification Accuracy**, **0.9548 ROC-AUC**, **0.8952 F1-Score**, and **0.3123 Segmentation IoU** (`0.57–0.66` IoU on dense scars like `chimanimani_1129` & `italy_5365`, whereas Baseline U-Net collapsed completely on sparse scar segmentation with **`0.0000` IoU**).
 * **On Strict Unseen Hold-Out (`Kyrgyzstan Tian Shan Belt` — 40 patches, 100% absent from training):**  
-  Because we enforce **strict zero-leakage Geographic Hold-Out** across an unseen arid Central Asian mountain biome, raw cross-biome Hold-Out segmentation IoU is **`0.0251`** (vs Baseline **`0.0000`**), while removing Sentinel-1 SAR drops IoU **-11.6%** to **`0.0222`** and removing multi-temporal progression collapses IoU to **`0.0000`**.
+  Our Proposed Swin Transformer achieves **65.00% Classification Accuracy** (beating Baseline `62.50%`), **91.67% Recall** (`8.33%` FNR), and **0.0064 Segmentation IoU** (vs Baseline **`0.0000`**), while removing Sentinel-1 SAR drops Accuracy **-19.2%** (`65.0% → 52.5%`) and doubles FNR (`8.3% → 16.7%`), and removing multi-temporal progression collapses IoU to **`0.0000`** and Recall to **`33.3%`**.
 * **On Real Indian Case Studies (Zero Leakage):**  
-  When run live on **Wayanad / Meppadi (July 30, 2024 Kerala Disaster)**, our model outputs **`98.7%` landslide risk** (`233.1 mm` real 15-day rainfall), while keeping `Rudraprayag (26.1%)`, `Joshimath (19.6%)`, and `Uttarkashi (10.5%)` proportionally calmer!
+  When run live on **Wayanad / Meppadi (July 30, 2024 Kerala Disaster)**, our model outputs **`93.8%` landslide risk** (`233.1 mm` real 15-day rainfall), highlights **`60.5%`** on peak-monsoon **Rudraprayag NH-107** (`159.0 mm`), and keeps `Joshimath (21.4%)` and `Uttarkashi (15.2%)` proportionally calm!
 
 ---
 

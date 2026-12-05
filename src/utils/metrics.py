@@ -36,7 +36,6 @@ def compute_segmentation_metrics(y_true, y_pred, threshold=0.5, smooth=1e-6):
     tp = np.sum((y_true == 1) & (y_pred_bin == 1))
     fp = np.sum((y_true == 0) & (y_pred_bin == 1))
     fn = np.sum((y_true == 1) & (y_pred_bin == 0))
-    tn = np.sum((y_true == 0) & (y_pred_bin == 0))
 
     prec = tp / (tp + fp + smooth)
     rec = tp / (tp + fn + smooth)

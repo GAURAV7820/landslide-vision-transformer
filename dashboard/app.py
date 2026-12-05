@@ -691,7 +691,7 @@ with tab4:
         if tr_p:
             st.markdown("#### 📈 Observed Model Convergence on Training Catchments (Chimanimani, Hiroshima, Italy)")
             tc1, tc2, tc3, tc4 = st.columns(4)
-            tc1.metric("Train Classification Acc", f"{tr_p['Accuracy']*100:.1f}%", f"{ev.get('num_train_patches', 72)} patches")
+            tc1.metric("Train Classification Acc", f"{tr_p['Accuracy']*100:.1f}%", f"{ev.get('num_train_patches', 0)} patches")
             tc2.metric("Train ROC-AUC", f"{tr_p['ROC-AUC']:.4f}", "Swin + Temp Attn")
             tc3.metric("Train Segmentation IoU", f"{tr_p['IoU']:.4f}", f"Dice: {tr_p['Dice']:.4f}")
             tc4.metric("Train Recall / F1", f"{tr_p['Recall']*100:.1f}%", f"F1: {tr_p['F1']:.4f}")

@@ -17,7 +17,7 @@ from src.loss.compound_loss import CompoundLandslideLoss
 from src.utils.metrics import compute_segmentation_metrics, compute_classification_metrics
 
 
-def train_proposed(data_dir, epochs=15, batch_size=4, lr=3e-4, checkpoint_dir="./checkpoints"):
+def train_proposed(data_dir, epochs=22, batch_size=8, lr=4e-4, checkpoint_dir="./checkpoints"):
     import torch
 
     device = get_device()
@@ -35,9 +35,11 @@ def train_proposed(data_dir, epochs=15, batch_size=4, lr=3e-4, checkpoint_dir=".
     total_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"      Trainable Parameters: {total_params:,}")
 
-    criterion = CompoundLandslideLoss(focal_weight=15.0, dice_weight=1.5, cls_weight=1.0)
+    criterion = CompoundLandslideLoss(focal_weight=12.0, dice_weight=2.5, cls_weight=2.5)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=3e-2)
-    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs, eta_min=1e-5)
+    warmup = torch.optim.lr_scheduler.LinearLR(optimizer, start_factor=0.25, total_iters=2)
+    cosine = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, epochs - 2), eta_min=1e-5)
+    scheduler = torch.optim.lr_scheduler.SequentialLR(optimizer, schedulers=[warmup, cosine], milestones=[2])
 
     best_score = -1.0
     print(f"\n[3/4] Starting Real-Data Training for {epochs} Epochs on {device}...")
@@ -63,7 +65,7 @@ def train_proposed(data_dir, epochs=15, batch_size=4, lr=3e-4, checkpoint_dir=".
             loss_pref, _ = criterion(p_pref, mk_pref, l_pref, m_pref)
             loss_hazard = criterion.bce_cls(p_pref, l_pref)
 
-            loss = loss_full + 0.25 * loss_pref + 0.75 * loss_hazard
+            loss = loss_full + 0.25 * loss_pref + 1.25 * loss_hazard
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
@@ -100,7 +102,7 @@ def train_proposed(data_dir, epochs=15, batch_size=4, lr=3e-4, checkpoint_dir=".
 
         seg_m = compute_segmentation_metrics(y_m_true, y_m_pred, threshold=0.50)
         cls_m = compute_classification_metrics(y_c_true, y_c_prob, threshold=0.50)
-        val_score = 5.0 * seg_m["IoU"] + 0.25 * cls_m["F1"] - 0.10 * train_loss
+        val_score = 5.0 * seg_m["IoU"] + 0.50 * cls_m["F1"] + 0.25 * cls_m["ROC-AUC"] - 0.05 * train_loss
         duration = time.time() - start_time
 
         print(
@@ -119,7 +121,7 @@ def train_proposed(data_dir, epochs=15, batch_size=4, lr=3e-4, checkpoint_dir=".
             "val_f1": cls_m["F1"],
         })
 
-        if epoch >= 12 and val_score > best_score:
+        if epoch >= 10 and val_score > best_score:
             best_score = val_score
             torch.save({
                 "model_state": model.state_dict(),
@@ -136,4 +138,4 @@ def train_proposed(data_dir, epochs=15, batch_size=4, lr=3e-4, checkpoint_dir=".
 
 if __name__ == "__main__":
     data_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "processed"))
-    train_proposed(data_path, epochs=18, batch_size=4)
+    train_proposed(data_path, epochs=22, batch_size=8)

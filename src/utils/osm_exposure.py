@@ -11,9 +11,7 @@ pixel intersections with the Deep Learning predicted landslide hazard mask:
 4. Economic Loss Valuation: Applies standard NDMA/CPWD replacement rates (modeled unit costs)
    strictly to the genuinely intersected OSM infrastructure counts and lengths.
 """
-import json
 import math
-import time
 import requests
 import numpy as np
 

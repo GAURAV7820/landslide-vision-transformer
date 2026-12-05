@@ -89,6 +89,10 @@ class LandslideDataset(Dataset):
             if np.random.rand() > 0.5:
                 tensor = np.flip(tensor, axis=2).copy()
                 mask = np.flip(mask, axis=0).copy()
+            k_rot = int(np.random.randint(0, 4))
+            if k_rot > 0:
+                tensor = np.rot90(tensor, k=k_rot, axes=(2, 3)).copy()
+                mask = np.rot90(mask, k=k_rot, axes=(0, 1)).copy()
 
         if TORCH_AVAILABLE:
             tensor_torch = torch.from_numpy(tensor)

@@ -10,136 +10,136 @@
     "num_train_patches": 210,
     "num_holdout_patches": 40,
     "train_baseline_metrics": {
-        "Accuracy": 0.8857,
-        "ROC-AUC": 0.9668,
-        "Precision": 0.9897,
-        "Recall": 0.8067,
-        "F1": 0.8889,
-        "IoU": 0.0004,
-        "Dice": 0.0007,
-        "FNR": 0.1933
-    },
-    "train_proposed_metrics": {
-        "Accuracy": 0.8952,
-        "ROC-AUC": 0.9558,
-        "Precision": 0.9619,
-        "Recall": 0.8487,
-        "F1": 0.9018,
-        "IoU": 0.3269,
-        "Dice": 0.4927,
-        "FNR": 0.1513
-    },
-    "baseline_metrics": {
-        "Accuracy": 0.725,
-        "ROC-AUC": 0.7708,
-        "Precision": 0.7097,
-        "Recall": 0.9167,
-        "F1": 0.8,
+        "Accuracy": 0.9048,
+        "ROC-AUC": 0.9576,
+        "Precision": 0.8837,
+        "Recall": 0.958,
+        "F1": 0.9194,
         "IoU": 0.0,
         "Dice": 0.0,
-        "FNR": 0.0833
+        "FNR": 0.042
+    },
+    "train_proposed_metrics": {
+        "Accuracy": 0.8762,
+        "ROC-AUC": 0.9548,
+        "Precision": 0.8605,
+        "Recall": 0.9328,
+        "F1": 0.8952,
+        "IoU": 0.3123,
+        "Dice": 0.476,
+        "FNR": 0.0672
+    },
+    "baseline_metrics": {
+        "Accuracy": 0.625,
+        "ROC-AUC": 0.6979,
+        "Precision": 0.6154,
+        "Recall": 1.0,
+        "F1": 0.7619,
+        "IoU": 0.0,
+        "Dice": 0.0,
+        "FNR": 0.0
     },
     "proposed_metrics": {
-        "Accuracy": 0.525,
-        "ROC-AUC": 0.5208,
-        "Precision": 0.6087,
-        "Recall": 0.5833,
-        "F1": 0.5957,
-        "IoU": 0.0251,
-        "Dice": 0.049,
-        "FNR": 0.4167
+        "Accuracy": 0.65,
+        "ROC-AUC": 0.6458,
+        "Precision": 0.6471,
+        "Recall": 0.9167,
+        "F1": 0.7586,
+        "IoU": 0.0064,
+        "Dice": 0.0127,
+        "FNR": 0.0833
     },
     "window_metrics": {
         "0": {
             "label": "T1_Early",
             "baseline": {
-                "Accuracy": 0.6,
-                "ROC-AUC": 0.5859,
-                "Precision": 0.6333,
-                "Recall": 0.7917,
-                "F1": 0.7037,
+                "Accuracy": 0.625,
+                "ROC-AUC": 0.5312,
+                "Precision": 0.6154,
+                "Recall": 1.0,
+                "F1": 0.7619,
                 "IoU": 0.0,
                 "Dice": 0.0,
-                "FNR": 0.2083
+                "FNR": 0.0
             },
             "proposed": {
-                "Accuracy": 0.4,
-                "ROC-AUC": 0.4688,
-                "Precision": 0.5,
-                "Recall": 0.0833,
-                "F1": 0.1429,
+                "Accuracy": 0.5,
+                "ROC-AUC": 0.5651,
+                "Precision": 0.6667,
+                "Recall": 0.3333,
+                "F1": 0.4444,
                 "IoU": 0.0,
                 "Dice": 0.0,
-                "FNR": 0.9167
+                "FNR": 0.6667
             }
         },
         "1": {
             "label": "T2_Mid",
             "baseline": {
                 "Accuracy": 0.6,
-                "ROC-AUC": 0.6172,
-                "Precision": 0.6111,
-                "Recall": 0.9167,
-                "F1": 0.7333,
+                "ROC-AUC": 0.6484,
+                "Precision": 0.6,
+                "Recall": 1.0,
+                "F1": 0.75,
                 "IoU": 0.0,
                 "Dice": 0.0,
-                "FNR": 0.0833
+                "FNR": 0.0
             },
             "proposed": {
-                "Accuracy": 0.5,
-                "ROC-AUC": 0.5716,
-                "Precision": 0.6667,
-                "Recall": 0.3333,
-                "F1": 0.4444,
-                "IoU": 0.0257,
-                "Dice": 0.0502,
-                "FNR": 0.6667
+                "Accuracy": 0.75,
+                "ROC-AUC": 0.7656,
+                "Precision": 0.8182,
+                "Recall": 0.75,
+                "F1": 0.7826,
+                "IoU": 0.0155,
+                "Dice": 0.0305,
+                "FNR": 0.25
             }
         },
         "2": {
             "label": "T3_PreEvent",
             "baseline": {
-                "Accuracy": 0.575,
-                "ROC-AUC": 0.612,
-                "Precision": 0.5897,
-                "Recall": 0.9583,
-                "F1": 0.7302,
-                "IoU": 0.0016,
-                "Dice": 0.0031,
-                "FNR": 0.0417
+                "Accuracy": 0.625,
+                "ROC-AUC": 0.7057,
+                "Precision": 0.6154,
+                "Recall": 1.0,
+                "F1": 0.7619,
+                "IoU": 0.0,
+                "Dice": 0.0,
+                "FNR": 0.0
             },
             "proposed": {
-                "Accuracy": 0.475,
-                "ROC-AUC": 0.5625,
-                "Precision": 0.5714,
-                "Recall": 0.5,
-                "F1": 0.5333,
-                "IoU": 0.0173,
-                "Dice": 0.034,
-                "FNR": 0.5
+                "Accuracy": 0.675,
+                "ROC-AUC": 0.7786,
+                "Precision": 0.7037,
+                "Recall": 0.7917,
+                "F1": 0.7451,
+                "IoU": 0.0106,
+                "Dice": 0.0209,
+                "FNR": 0.2083
             }
         },
         "3": {
             "label": "T4_Event",
             "baseline": {
-                "Accuracy": 0.725,
-                "ROC-AUC": 0.7708,
-                "Precision": 0.7097,
-                "Recall": 0.9167,
-                "F1": 0.8,
+                "Accuracy": 0.625,
+                "ROC-AUC": 0.6979,
+                "Precision": 0.6154,
+                "Recall": 1.0,
+                "F1": 0.7619,
                 "IoU": 0.0,
                 "Dice": 0.0,
-                "FNR": 0.0833
+                "FNR": 0.0
             },
             "proposed": {
-                "Accuracy": 0.525,
-                "ROC-AUC": 0.5208,
-                "Precision": 0.6087,
-                "Recall": 0.5833,
-                "F1": 0.5957,
-                "IoU": 0.0251,
-                "Dice": 0.049,
-                "FNR": 0.4167
+                "Accuracy": 0.65,
+                "ROC-AUC": 0.6458,
+                "Precision": 0.6471,
+                "Recall": 0.9167,
+                "F1": 0.7586,
+                "IoU": 0.0064,
+                "Dice": 0.0127,
+                "FNR": 0.0833
             }
         }
     },
@@ -159,7 +159,7 @@
                 108.7,
                 25.8
             ],
-            "predicted_risk_prob": 0.1959,
+            "predicted_risk_prob": 0.2143,
             "scar_area_ha": 0.0,
             "osm_buildings_in_patch": 2,
             "osm_buildings_impacted": 0,
@@ -181,7 +181,7 @@
                 159.0,
                 11.4
             ],
-            "predicted_risk_prob": 0.2614,
+            "predicted_risk_prob": 0.6047,
             "scar_area_ha": 0.0,
             "osm_buildings_in_patch": 32,
             "osm_buildings_impacted": 0,
@@ -203,7 +203,7 @@
                 98.9,
                 8.1
             ],
-            "predicted_risk_prob": 0.1052,
+            "predicted_risk_prob": 0.1522,
             "scar_area_ha": 0.0,
             "osm_buildings_in_patch": 35,
             "osm_buildings_impacted": 0,
@@ -225,7 +225,7 @@
                 233.1,
                 129.2
             ],
-            "predicted_risk_prob": 0.9866,
+            "predicted_risk_prob": 0.9381,
             "scar_area_ha": 0.0,
             "osm_buildings_in_patch": 66,
             "osm_buildings_impacted": 0,
@@ -233,5 +233,5 @@
             "osm_roads_blocked_km": 0.0
         }
     ],
-    "table_markdown": "| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Improvement (%) |\n| :--- | :---: | :---: | :---: |\n| **Accuracy** | 0.7250 | **0.5250** | -27.6% |\n| **ROC-AUC** | 0.7708 | **0.5208** | -32.4% |\n| **Precision** | 0.7097 | **0.6087** | -14.2% |\n| **Recall** | 0.9167 | **0.5833** | -36.4% |\n| **F1** | 0.8000 | **0.5957** | -25.5% |\n| **IoU** | 0.0000 | **0.0251** | +0.0251 (abs) |\n| **Dice** | 0.0000 | **0.0490** | +0.0490 (abs) |\n| **FNR** | 0.0833 | **0.4167** | +400.2% (Misses) |\n"
+    "table_markdown": "| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Improvement (%) |\n| :--- | :---: | :---: | :---: |\n| **Accuracy** | 0.6250 | **0.6500** | +4.0% |\n| **ROC-AUC** | 0.6979 | **0.6458** | -7.5% |\n| **Precision** | 0.6154 | **0.6471** | +5.2% |\n| **Recall** | 1.0000 | **0.9167** | -8.3% |\n| **F1** | 0.7619 | **0.7586** | -0.4% |\n| **IoU** | 0.0000 | **0.0064** | +0.0064 (abs) |\n| **Dice** | 0.0000 | **0.0127** | +0.0127 (abs) |\n| **FNR** | 0.0000 | **0.0833** | +0.0833 (abs) |\n"
 }

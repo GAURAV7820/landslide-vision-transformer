@@ -24,8 +24,8 @@ if TORCH_AVAILABLE:
             self.num_timesteps = num_timesteps
             self.embed_dim = embed_dim
 
-            # 1. Swin Spatial Feature Encoder (receives raw 11 bands + 11 temporal delta bands from T1 baseline)
-            self.encoder = MultiTemporalSwinEncoder(in_channels=in_channels * 2, embed_dim=embed_dim)
+            # 1. Swin Spatial Feature Encoder (11 raw + 11 delta + NDVI, dNDVI, NDWI, dNDWI = 26 channels)
+            self.encoder = MultiTemporalSwinEncoder(in_channels=in_channels * 2 + 4, embed_dim=embed_dim)
 
             # 2. Multi-Scale Temporal Attention Fusion Modules
             # Fuses temporal observations across each hierarchical stage
@@ -35,10 +35,41 @@ if TORCH_AVAILABLE:
             self.fusion_s4 = TemporalAttentionFusion(embed_dim=embed_dim * 8, num_heads=8)
 
             # 3. Dual-Head Decoders
-            self.classifier = RiskClassificationHead(in_features=embed_dim * 8)
+            self.classifier = RiskClassificationHead(in_features=embed_dim * 8, phys_features=12)
             self.decoder = FeaturePyramidSegmentationDecoder(
                 feature_dims=[embed_dim, embed_dim * 2, embed_dim * 4, embed_dim * 8]
             )
+
+        @staticmethod
+        def _extract_physics_bands(x):
+            """Computes zero-leakage NDVI, dNDVI, NDWI, dNDWI bands and causal summary vector (B, 12)."""
+            b_green = (x[:, 3] * 0.15 + 0.15).clamp(min=0.0)
+            b_red = (x[:, 4] * 0.15 + 0.15).clamp(min=0.0)
+            b_nir = (x[:, 5] * 0.15 + 0.15).clamp(min=0.0)
+
+            ndvi = (b_nir - b_red) / (b_nir + b_red + 1e-4)
+            ndwi = (b_green - b_nir) / (b_green + b_nir + 1e-4)
+            d_ndvi = ndvi - ndvi[:, 0:1]
+            d_ndwi = ndwi - ndwi[:, 0:1]
+
+            phys_maps = torch.stack([ndvi, d_ndvi, ndwi, d_ndwi], dim=1)  # (B, 4, T, H, W)
+
+            x_delta = x - x[:, :, 0:1]
+            phys_summary = torch.stack([
+                x[:, 0, -1].mean(dim=(1, 2)),
+                x[:, 1, -1].mean(dim=(1, 2)),
+                x[:, 8, -1].mean(dim=(1, 2)),
+                x[:, 8, -1].amax(dim=(1, 2)),
+                x[:, 9, -1].mean(dim=(1, 2)),
+                x[:, 9].amax(dim=(1, 2, 3)),
+                x[:, 10, -1].mean(dim=(1, 2)),
+                ndvi[:, -1].mean(dim=(1, 2)),
+                ndwi[:, -1].mean(dim=(1, 2)),
+                x_delta[:, 9, -1].mean(dim=(1, 2)),
+                d_ndvi[:, -1].mean(dim=(1, 2)),
+                x_delta[:, 0, -1].abs().mean(dim=(1, 2)),
+            ], dim=1)
+            return x_delta, phys_maps, phys_summary
 
         def forward(self, x, return_attention=False):
             """
@@ -53,12 +84,12 @@ if TORCH_AVAILABLE:
             """
             B, C, T, H, W = x.shape
 
-            # Domain-invariant causal temporal change features relative to earliest T1 baseline: (x_t - x_0)
-            x_delta = x - x[:, :, 0:1, :, :]
-            x_aug = torch.cat([x, x_delta], dim=1)  # (B, 2*C, T, H, W)
+            # Domain-invariant causal temporal change features + physical vegetation/water indices
+            x_delta, phys_maps, phys_summary = self._extract_physics_bands(x)
+            x_aug = torch.cat([x, x_delta, phys_maps], dim=1)  # (B, 2*C + 4, T, H, W)
 
-            # Permute & collapse -> (B * T, 2*C, H, W) for parallel spatial encoding
-            x_time = x_aug.permute(0, 2, 1, 3, 4).contiguous().view(B * T, C * 2, H, W)
+            # Permute & collapse -> (B * T, 2*C + 4, H, W) for parallel spatial encoding
+            x_time = x_aug.permute(0, 2, 1, 3, 4).contiguous().view(B * T, C * 2 + 4, H, W)
 
             # Pass through hierarchical Swin Encoder
             s0, s1, s2, s3, s4 = self.encoder(x_time)
@@ -88,7 +119,7 @@ if TORCH_AVAILABLE:
                 s4_fused = self.fusion_s4(s4_t)
 
             # Dual-Head Outputs
-            risk_prob = self.classifier(s4_fused)
+            risk_prob = self.classifier(s4_fused, phys_summary=phys_summary)
             seg_mask = self.decoder([s1_fused, s2_fused, s3_fused, s4_fused], high_res_skip=high_res_skip)
 
             if return_attention:

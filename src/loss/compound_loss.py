@@ -13,7 +13,7 @@ except ImportError:
 
 if TORCH_AVAILABLE:
     class FocalLoss(nn.Module):
-        def __init__(self, alpha=0.80, gamma=2.0, eps=1e-6):
+        def __init__(self, alpha=0.65, gamma=2.0, eps=1e-6):
             super().__init__()
             self.alpha = alpha
             self.gamma = gamma
@@ -27,12 +27,14 @@ if TORCH_AVAILABLE:
             return loss.mean()
 
     class DiceLoss(nn.Module):
-        def __init__(self, smooth=1.0):
+        """Precision-balanced Tversky/Dice loss (suppresses false-positive bare-soil/riverbed washout)."""
+        def __init__(self, smooth=1.0, alpha_fp=0.65, beta_fn=0.35):
             super().__init__()
             self.smooth = smooth
+            self.alpha_fp = alpha_fp
+            self.beta_fn = beta_fn
 
         def forward(self, pred, target):
-            # Compute per-sample Dice over batches with positive landslide scars, plus mild L1 penalty on negatives
             B = pred.shape[0]
             losses = []
             for b in range(B):
@@ -40,22 +42,24 @@ if TORCH_AVAILABLE:
                 t = target[b].reshape(-1)
                 t_sum = t.sum()
                 if t_sum > 0.5:
-                    inter = (p * t).sum()
-                    dice = (2.0 * inter + self.smooth) / (p.sum() + t_sum + self.smooth)
-                    losses.append(1.0 - dice)
+                    tp = (p * t).sum()
+                    fp = (p * (1.0 - t)).sum()
+                    fn = ((1.0 - p) * t).sum()
+                    tversky = (tp + self.smooth) / (tp + self.alpha_fp * fp + self.beta_fn * fn + self.smooth)
+                    losses.append(1.0 - tversky)
                 else:
-                    losses.append(p.mean())
+                    losses.append(p.mean() + 0.05 * p.max())
             return torch.stack(losses).mean()
 
     class CompoundLandslideLoss(nn.Module):
-        def __init__(self, focal_weight=15.0, dice_weight=1.5, cls_weight=1.0):
+        def __init__(self, focal_weight=12.0, dice_weight=2.5, cls_weight=2.5):
             super().__init__()
             self.focal_weight = focal_weight
             self.dice_weight = dice_weight
             self.cls_weight = cls_weight
 
-            self.focal_loss = FocalLoss(alpha=0.80, gamma=2.0)
-            self.dice_loss = DiceLoss(smooth=1.0)
+            self.focal_loss = FocalLoss(alpha=0.65, gamma=2.0)
+            self.dice_loss = DiceLoss(smooth=1.0, alpha_fp=0.65, beta_fn=0.35)
             self.bce_cls = nn.BCELoss()
 
         def forward(self, pred_prob, pred_mask, true_label, true_mask):

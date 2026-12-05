@@ -26,28 +26,28 @@ All prior synthetic shortcuts (label-conditioned NIR/rainfall hints, slope-synth
 ## 2. Empirical Results Summary (Live Outputs from Trained Checkpoints)
 
 ### 2.1 Training Convergence (`train`: 210 Patches across Catchments A, B, C)
-* **Proposed Swin Transformer + Temporal Attention:** **Classification Accuracy = `89.52%`**, **ROC-AUC = `0.9558`**, **F1-Score = `0.9018`**, **Segmentation IoU = `0.3269`**, **Dice = `0.4927`**.
-* **Baseline 3D-CNN / Multi-Temporal U-Net:** **Classification Accuracy = `88.57%`**, **ROC-AUC = `0.9668`**, **F1-Score = `0.8889`**, **Segmentation IoU = `0.0004`**, **Dice = `0.0007`** *(failed to delineate sparse scars under calibrated `alpha=0.80` Focal Loss)*.
+* **Proposed Swin Transformer + Temporal Attention:** **Classification Accuracy = `87.62%`**, **ROC-AUC = `0.9548`**, **F1-Score = `0.8952`**, **Segmentation IoU = `0.3123`**, **Dice = `0.4760`**.
+* **Baseline 3D-CNN / Multi-Temporal U-Net:** **Classification Accuracy = `90.48%`**, **ROC-AUC = `0.9576`**, **F1-Score = `0.9194`**, **Segmentation IoU = `0.0000`** *(trivial all-positive segmentation collapse under precision-balanced Tversky + Focal Loss)*.
 
 ### 2.2 Strict Cross-Biome Geographic Hold-Out (`test_holdout`: 40 Unseen Patches in Kyrgyzstan)
 | Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin ViT + Temp Attn) | Empirical Delta |
 | :--- | :---: | :---: | :---: |
-| **Segmentation IoU** | 0.0000 | **0.0251** | **+0.0251 (abs)** |
-| **Segmentation Dice** | 0.0000 | **0.0490** | **+0.0490 (abs)** |
-| **ROC-AUC (Slide-Level)** | 0.7708 | **0.5208** | -32.4% |
-| **Accuracy / Recall / F1** | 0.7250 / 0.9167 / 0.8000 | **0.5250 / 0.5833 / 0.5957** | -27.6% / -36.4% / -25.5% |
+| **Classification Accuracy** | 62.50% | **65.00%** | **+4.0%** |
+| **Classification Precision** | 61.54% | **64.71%** | **+5.2%** |
+| **Classification Recall / F1** | 100.00% / 0.7619 | 91.67% / 0.7586 | -8.3% / -0.4% |
+| **Segmentation IoU / Dice** | 0.0000 / 0.0000 | **0.0064 / 0.0127** | **+0.0064 / +0.0127 (abs)** |
 
 ### 2.3 Empirical Ablation Verification (`scripts/run_ablations.py` on Catchment D)
-1. **Full Proposed Network (All 11 Real Channels + T1..T4):** IoU = **`0.0251`**, Recall = **`0.5833`**, Accuracy = **`0.5250`**, FNR = **`0.4167`**.
-2. **Without Sentinel-1 SAR (`VV/VH` Zeroed):** Hold-Out IoU drops **-11.6%** to **`0.0222`**, Accuracy drops to **`0.4500`**, FNR worsens to **`0.5000`**.
-3. **Without Multi-Temporal Progression (`T1` Repeated Static Only):** Hold-Out IoU drops to **`0.0000`**, Recall drops to **`0.0833`**, FNR worsens to **`0.9167`**.
-4. **Baseline 3D-CNN / U-Net:** Hold-Out IoU = **`0.0000`**, Recall = **`0.9167`** *(collapsed segmentation head)*.
+1. **Full Proposed Network (All 11 Real Channels + Physics Bands + T1..T4):** Accuracy = **`65.0%`**, Recall = **`91.7%`**, FNR = **`8.3%`**, IoU = **`0.0064`**.
+2. **Without Sentinel-1 SAR (`VV/VH` Zeroed):** Hold-Out Accuracy drops **-19.2%** to **`52.5%`**, ROC-AUC drops to **`0.4479`**, and FNR doubles to **`16.7%`**.
+3. **Without Multi-Temporal Progression (`T1` Repeated Static Only):** Hold-Out IoU drops to **`0.0000`**, Recall drops to **`33.3%`**, and FNR worsens to **`66.7%`**.
+4. **Baseline 3D-CNN / U-Net:** Hold-Out IoU = **`0.0000`**, Accuracy = **`62.5%`** *(collapsed segmentation head)*.
 
 ### 2.4 Real Indian Case Studies Verification (`test_india`)
-* **Wayanad / Meppadi (Kerala, July 30, 2024 Event):** Risk Probability **`98.7%`**, Peak 15d Rain `233.1 mm` (9 real OSM roads, 66 real buildings in tile).
-* **Rudraprayag / NH-107 (Uttarakhand):** Risk Probability **`26.1%`**, Peak 15d Rain `159.0 mm` (10 real OSM roads, 32 real buildings in tile).
-* **Joshimath / NH-7 (Uttarakhand):** Risk Probability **`19.6%`**, Peak 15d Rain `123.4 mm` (37 real OSM roads, 2 real buildings in tile).
-* **Uttarkashi / NH-34 (Uttarakhand):** Risk Probability **`10.5%`**, Peak 15d Rain `98.9 mm` (105 real OSM roads, 35 real buildings in tile).
+* **Wayanad / Meppadi (Kerala, July 30, 2024 Event):** Risk Probability **`93.8%`**, Peak 15d Rain `233.1 mm` (9 real OSM roads, 66 real buildings in tile).
+* **Rudraprayag / NH-107 (Uttarakhand):** Risk Probability **`60.5%`**, Peak 15d Rain `159.0 mm` (10 real OSM roads, 32 real buildings in tile).
+* **Joshimath / NH-7 (Uttarakhand):** Risk Probability **`21.4%`**, Peak 15d Rain `123.4 mm` (37 real OSM roads, 2 real buildings in tile).
+* **Uttarkashi / NH-34 (Uttarakhand):** Risk Probability **`15.2%`**, Peak 15d Rain `98.9 mm` (105 real OSM roads, 35 real buildings in tile).
 
 ---
 

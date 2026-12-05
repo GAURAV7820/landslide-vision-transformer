@@ -14,15 +14,19 @@ except ImportError:
 
 if TORCH_AVAILABLE:
     class TemporalAttentionFusion(nn.Module):
-        def __init__(self, embed_dim, num_heads=4, dropout=0.1):
+        def __init__(self, embed_dim, num_heads=4, dropout=0.1, max_timesteps=8):
             """
             Args:
                 embed_dim: Feature channel dimension
                 num_heads: Number of temporal attention heads
+                max_timesteps: Maximum sequence length for learnable temporal positional embeddings
             """
             super().__init__()
             self.embed_dim = embed_dim
             self.num_heads = num_heads
+
+            self.temporal_pos = nn.Parameter(torch.zeros(1, max_timesteps, embed_dim))
+            nn.init.trunc_normal_(self.temporal_pos, std=0.02)
 
             self.q_proj = nn.Linear(embed_dim, embed_dim)
             self.k_proj = nn.Linear(embed_dim, embed_dim)
@@ -50,8 +54,9 @@ if TORCH_AVAILABLE:
             """
             B, T, C, H, W = x.shape
 
-            # Permute and reshape to (B * H * W, T, C) so each spatial pixel is a temporal sequence
+            # Permute and reshape to (B * H * W, T, C) with explicit chronological positional encoding
             x_seq = x.permute(0, 3, 4, 1, 2).reshape(B * H * W, T, C)
+            x_seq = x_seq + self.temporal_pos[:, :T, :]
 
             q = self.q_proj(x_seq)
             k = self.k_proj(x_seq)
@@ -66,11 +71,11 @@ if TORCH_AVAILABLE:
             ffn_out = self.ffn(x_seq)
             x_seq = self.norm2(x_seq + ffn_out)
 
-            # Reshape back: (B, H, W, T, C)
-            x_fused = x_seq.reshape(B, H, W, T, C).permute(0, 4, 3, 1, 2)  # (B, C, T, H, W)
+            # Reshape back: (B, C, T, H, W)
+            x_fused = x_seq.reshape(B, H, W, T, C).permute(0, 4, 3, 1, 2)
 
-            # Aggregate across temporal dimension
-            fused_spatial = torch.mean(x_fused, dim=2)  # (B, C, H, W)
+            # Combine full sequence summary with latest causal timestep representation
+            fused_spatial = 0.5 * torch.mean(x_fused, dim=2) + 0.5 * x_fused[:, :, -1]
 
             if return_weights:
                 # Incoming key importance averaged across spatial locations and queries

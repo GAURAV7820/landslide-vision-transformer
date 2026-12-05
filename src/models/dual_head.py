@@ -14,24 +14,41 @@ except ImportError:
 
 if TORCH_AVAILABLE:
     class RiskClassificationHead(nn.Module):
-        """Outputs scalar Landslide Risk Probability P in [0, 1]."""
-        def __init__(self, in_features=384):
+        """Outputs scalar Landslide Risk Probability P in [0, 1] using smooth GELU + physical hazard context."""
+        def __init__(self, in_features=384, phys_features=12):
             super().__init__()
-            self.pool = nn.AdaptiveAvgPool2d(1)
-            self.fc = nn.Sequential(
-                nn.Linear(in_features, 128),
-                nn.ReLU(inplace=True),
-                nn.Dropout(0.3),
-                nn.Linear(128, 32),
-                nn.ReLU(inplace=True),
-                nn.Linear(32, 1),
-                nn.Sigmoid()
+            self.phys_features = phys_features
+            self.avg_pool = nn.AdaptiveAvgPool2d(1)
+            self.max_pool = nn.AdaptiveMaxPool2d(1)
+            self.deep_branch = nn.Sequential(
+                nn.LayerNorm(in_features * 2),
+                nn.Linear(in_features * 2, 128),
+                nn.GELU(),
+            )
+            self.phys_branch = nn.Sequential(
+                nn.LayerNorm(phys_features),
+                nn.Linear(phys_features, 32),
+                nn.GELU(),
+                nn.Linear(32, 32),
+                nn.GELU(),
+            )
+            self.head = nn.Sequential(
+                nn.Dropout(0.25),
+                nn.Linear(128 + 32, 48),
+                nn.GELU(),
+                nn.Linear(48, 1),
+                nn.Sigmoid(),
             )
 
-        def forward(self, x):
+        def forward(self, x, phys_summary=None):
             # x shape: (B, in_features, H_low, W_low)
-            pooled = self.pool(x).view(x.size(0), -1)
-            return self.fc(pooled)
+            avg_p = self.avg_pool(x).flatten(1)
+            max_p = self.max_pool(x).flatten(1)
+            deep_feat = self.deep_branch(torch.cat([avg_p, max_p], dim=1))
+            if phys_summary is None:
+                phys_summary = x.new_zeros((x.size(0), self.phys_features))
+            phys_feat = self.phys_branch(phys_summary)
+            return self.head(torch.cat([deep_feat, phys_feat], dim=1))
 
     class ConvBlock(nn.Module):
         def __init__(self, in_ch, out_ch):
