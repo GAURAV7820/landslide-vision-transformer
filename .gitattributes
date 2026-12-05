@@ -1,0 +1,2 @@
+*.npz -delta
+*.pth -delta
