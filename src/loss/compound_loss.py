@@ -13,7 +13,7 @@ except ImportError:
 
 if TORCH_AVAILABLE:
     class FocalLoss(nn.Module):
-        def __init__(self, alpha=0.65, gamma=2.0, eps=1e-6):
+        def __init__(self, alpha=0.72, gamma=2.0, eps=1e-6):
             super().__init__()
             self.alpha = alpha
             self.gamma = gamma
@@ -27,8 +27,8 @@ if TORCH_AVAILABLE:
             return loss.mean()
 
     class DiceLoss(nn.Module):
-        """Precision-balanced Tversky/Dice loss (suppresses false-positive bare-soil/riverbed washout)."""
-        def __init__(self, smooth=1.0, alpha_fp=0.65, beta_fn=0.35):
+        """Balanced Tversky/Dice loss preserving full scar extent while restraining false-positive washout."""
+        def __init__(self, smooth=1.0, alpha_fp=0.52, beta_fn=0.48):
             super().__init__()
             self.smooth = smooth
             self.alpha_fp = alpha_fp
@@ -58,8 +58,8 @@ if TORCH_AVAILABLE:
             self.dice_weight = dice_weight
             self.cls_weight = cls_weight
 
-            self.focal_loss = FocalLoss(alpha=0.65, gamma=2.0)
-            self.dice_loss = DiceLoss(smooth=1.0, alpha_fp=0.65, beta_fn=0.35)
+            self.focal_loss = FocalLoss(alpha=0.72, gamma=2.0)
+            self.dice_loss = DiceLoss(smooth=1.0, alpha_fp=0.52, beta_fn=0.48)
             self.bce_cls = nn.BCELoss()
 
         def forward(self, pred_prob, pred_mask, true_label, true_mask):

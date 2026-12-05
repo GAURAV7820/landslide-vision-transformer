@@ -28,6 +28,3 @@ Thumbs.db
 
 # Logs & Temporary Runs
 *.log
-
-# Large Binary Multi-Temporal Satellite Dataset (reproducible via download scripts)
-data/processed/

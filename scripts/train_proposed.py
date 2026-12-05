@@ -17,7 +17,7 @@ from src.loss.compound_loss import CompoundLandslideLoss
 from src.utils.metrics import compute_segmentation_metrics, compute_classification_metrics
 
 
-def train_proposed(data_dir, epochs=22, batch_size=8, lr=4e-4, checkpoint_dir="./checkpoints"):
+def train_proposed(data_dir, epochs=18, batch_size=8, lr=4e-4, checkpoint_dir="./checkpoints"):
     import torch
 
     device = get_device()
@@ -56,11 +56,19 @@ def train_proposed(data_dir, epochs=22, batch_size=8, lr=4e-4, checkpoint_dir=".
             labels = labels.to(device)
             event_flags = event_flags.to(device)
 
+            # Cloud-resilient optical modality dropout (p=0.25): teaches Sentinel-1 SAR + DEM cloud penetration
+            cloud_mask = (torch.rand(tensors.shape[0], device=device) < 0.25)
+            if cloud_mask.any():
+                tensors_in = tensors.clone()
+                tensors_in[cloud_mask, 2:8] = 0.0
+            else:
+                tensors_in = tensors
+
             optimizer.zero_grad()
-            pred_prob, pred_mask = model(tensors)
+            pred_prob, pred_mask = model(tensors_in)
             loss_full, _ = criterion(pred_prob, pred_mask, labels, masks)
 
-            t_pref, m_pref, l_pref = build_causal_prefix_batch(tensors, masks, labels, event_flags=event_flags)
+            t_pref, m_pref, l_pref = build_causal_prefix_batch(tensors_in, masks, labels, event_flags=event_flags)
             p_pref, mk_pref = model(t_pref)
             loss_pref, _ = criterion(p_pref, mk_pref, l_pref, m_pref)
             loss_hazard = criterion.bce_cls(p_pref, l_pref)
@@ -102,7 +110,7 @@ def train_proposed(data_dir, epochs=22, batch_size=8, lr=4e-4, checkpoint_dir=".
 
         seg_m = compute_segmentation_metrics(y_m_true, y_m_pred, threshold=0.50)
         cls_m = compute_classification_metrics(y_c_true, y_c_prob, threshold=0.50)
-        val_score = 5.0 * seg_m["IoU"] + 0.50 * cls_m["F1"] + 0.25 * cls_m["ROC-AUC"] - 0.05 * train_loss
+        val_score = 6.0 * seg_m["IoU"] + 0.35 * cls_m["F1"] + 0.15 * cls_m["ROC-AUC"] - 0.05 * train_loss
         duration = time.time() - start_time
 
         print(
@@ -121,7 +129,7 @@ def train_proposed(data_dir, epochs=22, batch_size=8, lr=4e-4, checkpoint_dir=".
             "val_f1": cls_m["F1"],
         })
 
-        if epoch >= 10 and val_score > best_score:
+        if epoch >= 9 and val_score > best_score:
             best_score = val_score
             torch.save({
                 "model_state": model.state_dict(),
@@ -138,4 +146,4 @@ def train_proposed(data_dir, epochs=22, batch_size=8, lr=4e-4, checkpoint_dir=".
 
 if __name__ == "__main__":
     data_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "processed"))
-    train_proposed(data_path, epochs=22, batch_size=8)
+    train_proposed(data_path, epochs=18, batch_size=8)
