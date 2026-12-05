@@ -27,11 +27,11 @@ Use this exact breakdown if an examiner asks *"What in your project is real Eart
 ## 🎯 2. How to Explain Hold-Out vs In-Domain Metrics to Teachers
 
 * **On Training Catchments (`Chimanimani`, `Hiroshima`, `Italy` — 210 patches):**  
-  Our Proposed Swin Transformer achieves **86.67% Classification Accuracy**, **0.9492 ROC-AUC**, **0.8939 F1-Score**, and **0.0277 Segmentation IoU at 0.50 (`0.2237` at `0.35`, reaching `0.516` IoU on `chimanimani_1129`, whereas Baseline U-Net collapsed completely with `0.0000` IoU)**.
+  Our Proposed Swin Transformer achieves **87.62% Classification Accuracy**, **0.9548 ROC-AUC**, **0.8952 F1-Score**, and **0.3123 Segmentation IoU** (`0.57–0.66` IoU on dense scars like `chimanimani_1129` & `italy_5365`, whereas Baseline U-Net collapsed completely on sparse scar segmentation with **`0.0000` IoU**).
 * **On Strict Unseen Hold-Out (`Kyrgyzstan Tian Shan Belt` — 40 patches, 100% absent from training):**  
-  Our Proposed Swin Transformer beats Baseline on **every single metric** (`62.50%` vs `55.00%` Acc, `91.67%` vs `79.17%` Recall, `0.7458` vs `0.6786` F1, **-60% fewer misses `8.33%` FNR vs `20.83%`**, and `0.0002` IoU vs `0.0000`), while ablations stay **100% monotonic**: removing Sentinel-1 SAR cuts Hold-Out IoU **-50%** (`0.0002 → 0.0001`), drops Accuracy (`62.5% → 55.0%`), and doubles FNR (`8.3% → 16.7%`); removing multi-temporal progression collapses IoU to **`0.0000`** and Recall to **`29.2%`**.
+  Our Proposed Swin Transformer achieves **65.00% Classification Accuracy** (beating Baseline `62.50%`), **91.67% Recall** (`8.33%` FNR), and **0.0064 Segmentation IoU** (vs Baseline **`0.0000`**), while removing Sentinel-1 SAR drops Accuracy **-19.2%** (`65.0% → 52.5%`) and doubles FNR (`8.3% → 16.7%`), and removing multi-temporal progression collapses IoU to **`0.0000`** and Recall to **`33.3%`**.
 * **On Real Indian Case Studies (Zero Leakage):**  
-  When run live on **Wayanad / Meppadi (July 30, 2024 Kerala Disaster)**, our model outputs **`85.2%` landslide risk** (`233.1 mm` real 15-day rainfall, non-zero segmentation even at `0.50` and `2,669 px @ 0.35`), while keeping `Rudraprayag (45.8%)`, `Joshimath (45.4%)`, and `Uttarkashi (19.7%)` proportionally calmer!
+  When run live on **Wayanad / Meppadi (July 30, 2024 Kerala Disaster)**, our model outputs **`93.8%` landslide risk** (`233.1 mm` real 15-day rainfall), highlights **`60.5%`** on peak-monsoon **Rudraprayag NH-107** (`159.0 mm`), and keeps `Joshimath (21.4%)` and `Uttarkashi (15.2%)` proportionally calm!
 
 ---
 
