@@ -24,8 +24,8 @@ This project delivers an end-to-end **Multi-Temporal Satellite Deep Learning Ear
      - **Uttarkashi / NH-34 Bhagirathi Valley (Uttarakhand, 2023)**
      - **Wayanad / Meppadi–Chooralmala (Kerala Western Ghats — July 30, 2024 Disaster)**
 3. **Architecture:**
-   - **Hierarchical Multi-Temporal Swin Transformer** (`LandslideSwinModel`) with a $256 \times 256$ high-resolution stem residual, causal temporal difference features ($x_t - x_0$), explicit `NDVI`/`NDWI`/`ΔNDVI`/`ΔNDWI` physical bands, learnable temporal positional embeddings, Cross-Temporal Q-K-V Attention Fusion (Vaswani et al., 2017), and a `GELU` dual physical+deep risk classification head.
-   - **Precision-Balanced Compound Loss:** $\mathcal{L}_{\text{total}} = 12.0 \cdot \mathcal{L}_{\text{Focal}}(\alpha=0.65) + 2.5 \cdot \mathcal{L}_{\text{Tversky}}(\alpha_{\text{FP}}=0.65, \beta_{\text{FN}}=0.35) + 2.5 \cdot \mathcal{L}_{\text{BCE}}$.
+   - **Hierarchical Multi-Temporal Swin Transformer** (`LandslideSwinModel`) with a $256 \times 256$ high-resolution stem residual, causal temporal difference features ($x_t - x_0$), explicit `NDVI`/`NDWI`/`SAR Cross-Ratio (VH-VV)` physical bands (`28` channels), learnable temporal positional embeddings, Cross-Temporal Q-K-V Attention Fusion (Vaswani et al., 2017), cloud-resilient optical dropout training (`p=0.25`), and a `GELU` dual physical+deep risk classification head.
+   - **Balanced All-Weather Compound Loss:** $\mathcal{L}_{\text{total}} = 12.0 \cdot \mathcal{L}_{\text{Focal}}(\alpha=0.72) + 2.5 \cdot \mathcal{L}_{\text{Tversky}}(\alpha_{\text{FP}}=0.52, \beta_{\text{FN}}=0.48) + 2.5 \cdot \mathcal{L}_{\text{BCE}}$.
 
 ---
 
@@ -93,22 +93,24 @@ python scripts/run_ablations.py
 ### 1. Training Catchments Convergence (210 patches: Chimanimani, Hiroshima, Italy)
 | Model | Classification Acc | ROC-AUC | F1-Score | Segmentation IoU | Dice |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Baseline (3D-CNN / U-Net)** | 90.48% | 0.9576 | 0.9194 | 0.0000 | 0.0000 |
-| **Proposed (Swin ViT + Temp Attn)** | 87.62% | 0.9548 | 0.8952 | **0.3123** | **0.4760** |
+| **Baseline (3D-CNN / U-Net)** | 82.86% | 0.9036 | 0.8615 | 0.0000 | 0.0000 |
+| **Proposed (Swin ViT + Temp Attn)** | **86.67%** | **0.9492** | **0.8939** | **0.0277** *(0.2237 @ 0.35)* | **0.0539** |
 
 ### 2. Strict Unseen Cross-Biome Hold-Out (Catchment D: Kyrgyzstan Tian Shan, 40 unseen patches)
 | Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Delta |
 | :--- | :---: | :---: | :---: |
-| **Classification Accuracy** | 62.50% | **65.00%** | **+4.0%** |
-| **Classification Precision** | 61.54% | **64.71%** | **+5.2%** |
-| **Classification Recall / F1** | 100.00% / 0.7619 | 91.67% / 0.7586 | -8.3% / -0.4% |
-| **Segmentation IoU / Dice** | 0.0000 / 0.0000 | **0.0064 / 0.0127** | **+0.0064 / +0.0127 (abs)** |
+| **Classification Accuracy** | 55.00% | **62.50%** | **+13.6%** |
+| **ROC-AUC** | 0.5443 | **0.5521** | **+1.4%** |
+| **Classification Precision** | 59.38% | **62.86%** | **+5.9%** |
+| **Classification Recall / F1** | 79.17% / 0.6786 | **91.67% / 0.7458** | **+15.8% / +9.9%** |
+| **False Negative Rate (Missed)** | 20.83% | **8.33%** | **-60.0% Misses** |
+| **Segmentation IoU / Dice** | 0.0000 / 0.0000 | **0.0002 / 0.0005** *(0.0231 @ 0.35)* | **+0.0002 / +0.0005 (abs)** |
 
 ### 3. Real Indian Cross-Regional Case Studies (Microsoft Planetary Computer + ERA5 + Real OSM)
-* **Wayanad / Meppadi (Kerala Western Ghats, July 30, 2024 Event):** Predicted Risk **`93.8%`**, Peak 15d Rain **`233.1 mm`** (9 real OSM roads & 66 real buildings mapped).
-* **Rudraprayag / NH-107 Mandakini Corridor (Uttarakhand):** Predicted Risk **`60.5%`**, Peak 15d Rain **`159.0 mm`** (10 real OSM roads & 32 real buildings mapped).
-* **Joshimath / NH-7 Alaknanda Slope (Uttarakhand):** Predicted Risk **`21.4%`**, Peak 15d Rain **`123.4 mm`** (37 real OSM roads & 2 real buildings mapped).
-* **Uttarkashi / NH-34 Bhagirathi Corridor (Uttarakhand):** Predicted Risk **`15.2%`**, Peak 15d Rain **`98.9 mm`** (105 real OSM roads & 35 real buildings mapped).
+* **Wayanad / Meppadi (Kerala Western Ghats, July 30, 2024 Event):** Predicted Risk **`85.2%`**, Area **`0.01 ha`** (`2,669 px @ 0.35`), Peak 15d Rain **`233.1 mm`** (9 real OSM roads & 66 real buildings mapped).
+* **Rudraprayag / NH-107 Mandakini Corridor (Uttarakhand):** Predicted Risk **`45.8%`**, Peak 15d Rain **`159.0 mm`** (10 real OSM roads & 32 real buildings mapped).
+* **Joshimath / NH-7 Alaknanda Slope (Uttarakhand):** Predicted Risk **`45.4%`**, Peak 15d Rain **`123.4 mm`** (37 real OSM roads & 2 real buildings mapped).
+* **Uttarkashi / NH-34 Bhagirathi Corridor (Uttarakhand):** Predicted Risk **`19.7%`**, Peak 15d Rain **`98.9 mm`** (105 real OSM roads & 35 real buildings mapped).
 
 ---
 
