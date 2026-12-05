@@ -26,12 +26,12 @@ Use this exact breakdown if an examiner asks *"What in your project is real Eart
 
 ## 🎯 2. How to Explain Hold-Out vs In-Domain Metrics to Teachers
 
-* **On Training Catchments (`Chimanimani`, `Hiroshima`, `Italy` — 72 patches):**  
-  Our Proposed Swin Transformer achieves **98.61% Classification Accuracy**, **0.9992 ROC-AUC**, and **0.1876 Segmentation IoU** (whereas equally-trained Baseline collapsed on sparse scar segmentation with **`0.0000` IoU**).
-* **On Strict Unseen Hold-Out (`Kyrgyzstan Tian Shan Belt` — 24 patches, 100% absent from training):**  
-  Because we enforce **strict zero-leakage Geographic Hold-Out** across an unseen arid Central Asian mountain biome, raw cross-biome Hold-Out segmentation IoU is **`0.0038`** (vs Baseline **`0.0000`**), while removing Sentinel-1 SAR drops IoU **-21.1%** to **`0.0030`** and removing multi-temporal progression collapses IoU to **`0.0000`**.
+* **On Training Catchments (`Chimanimani`, `Hiroshima`, `Italy` — 210 patches):**  
+  Our Proposed Swin Transformer achieves **89.52% Classification Accuracy**, **0.9558 ROC-AUC**, **0.9018 F1-Score**, and **0.3269 Segmentation IoU** (whereas equally-trained Baseline collapsed on sparse scar segmentation with **`0.0004` IoU**).
+* **On Strict Unseen Hold-Out (`Kyrgyzstan Tian Shan Belt` — 40 patches, 100% absent from training):**  
+  Because we enforce **strict zero-leakage Geographic Hold-Out** across an unseen arid Central Asian mountain biome, raw cross-biome Hold-Out segmentation IoU is **`0.0251`** (vs Baseline **`0.0000`**), while removing Sentinel-1 SAR drops IoU **-11.6%** to **`0.0222`** and removing multi-temporal progression collapses IoU to **`0.0000`**.
 * **On Real Indian Case Studies (Zero Leakage):**  
-  When run live on **Wayanad / Meppadi (July 30, 2024 Kerala Disaster)**, our model outputs **`97.0%` landslide risk** (`233.1 mm` real 15-day rainfall), while keeping `Joshimath (20.5%)`, `Uttarkashi (7.0%)`, and `Rudraprayag (3.3%)` proportionally calmer!
+  When run live on **Wayanad / Meppadi (July 30, 2024 Kerala Disaster)**, our model outputs **`98.7%` landslide risk** (`233.1 mm` real 15-day rainfall), while keeping `Rudraprayag (26.1%)`, `Joshimath (19.6%)`, and `Uttarkashi (10.5%)` proportionally calmer!
 
 ---
 

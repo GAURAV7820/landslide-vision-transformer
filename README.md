@@ -35,8 +35,8 @@ This project delivers an end-to-end **Multi-Temporal Satellite Deep Learning Ear
 landslide-vision-transformer/
 ├── data/
 │   └── processed/                  # Real (11 x 4 x 256 x 256) Multi-Temporal .npz tensors + Real OSM
-│       ├── train/                  # Catchment A (Chimanimani), B (Hiroshima), C (Italy) [72 patches]
-│       ├── test_holdout/           # Catchment D (Kyrgyzstan Tian Shan Hold-Out) [24 patches]
+│       ├── train/                  # Catchment A (Chimanimani), B (Hiroshima), C (Italy) [210 patches]
+│       ├── test_holdout/           # Catchment D (Kyrgyzstan Tian Shan Hold-Out) [40 patches]
 │       └── test_india/             # Real India sites: Rudraprayag, Joshimath, Uttarkashi, Wayanad [4 sites]
 ├── src/
 │   ├── data_pipeline/
@@ -90,25 +90,25 @@ python scripts/run_ablations.py
 
 ## 📊 Real Empirical Results (Zero Label Leakage, Live Checkpoint Outputs)
 
-### 1. Training Catchments Convergence (72 patches: Chimanimani, Hiroshima, Italy)
+### 1. Training Catchments Convergence (210 patches: Chimanimani, Hiroshima, Italy)
 | Model | Classification Acc | ROC-AUC | F1-Score | Segmentation IoU | Dice |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Baseline (3D-CNN / U-Net)** | 97.22% | 1.0000 | 0.9750 | 0.0000 | 0.0000 |
-| **Proposed (Swin ViT + Temp Attn)** | **98.61%** | **0.9992** | **0.9880** | **0.1876** | **0.3159** |
+| **Baseline (3D-CNN / U-Net)** | 88.57% | 0.9668 | 0.8889 | 0.0004 | 0.0007 |
+| **Proposed (Swin ViT + Temp Attn)** | **89.52%** | 0.9558 | **0.9018** | **0.3269** | **0.4927** |
 
-### 2. Strict Unseen Cross-Biome Hold-Out (Catchment D: Kyrgyzstan Tian Shan, 24 unseen patches)
+### 2. Strict Unseen Cross-Biome Hold-Out (Catchment D: Kyrgyzstan Tian Shan, 40 unseen patches)
 | Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Delta |
 | :--- | :---: | :---: | :---: |
-| **Segmentation IoU** | 0.0000 | **0.0038** | **+0.0038 (abs)** |
-| **Segmentation Dice** | 0.0000 | **0.0076** | **+0.0076 (abs)** |
-| **ROC-AUC (Slide-Level)** | 0.5643 | **0.5500** | -2.5% |
-| **Accuracy / Recall / F1** | 0.6250 / 1.0000 / 0.7568 | **0.5000 / 0.5714 / 0.5714** | -20.0% / -42.9% / -24.5% |
+| **Segmentation IoU** | 0.0000 | **0.0251** | **+0.0251 (abs)** |
+| **Segmentation Dice** | 0.0000 | **0.0490** | **+0.0490 (abs)** |
+| **ROC-AUC (Slide-Level)** | 0.7708 | **0.5208** | -32.4% |
+| **Accuracy / Recall / F1** | 0.7250 / 0.9167 / 0.8000 | **0.5250 / 0.5833 / 0.5957** | -27.6% / -36.4% / -25.5% |
 
 ### 3. Real Indian Cross-Regional Case Studies (Microsoft Planetary Computer + ERA5 + Real OSM)
-* **Wayanad / Meppadi (Kerala Western Ghats, July 30, 2024 Event):** Predicted Risk **`97.0%`**, Peak 15d Rain **`233.1 mm`** (9 real OSM roads & 66 real buildings mapped).
-* **Joshimath / NH-7 Alaknanda Slope (Uttarakhand):** Predicted Risk **`20.5%`**, Peak 15d Rain **`123.4 mm`** (37 real OSM roads & 2 real buildings mapped).
-* **Uttarkashi / NH-34 Bhagirathi Corridor (Uttarakhand):** Predicted Risk **`7.0%`**, Peak 15d Rain **`98.9 mm`** (105 real OSM roads & 35 real buildings mapped).
-* **Rudraprayag / NH-107 Mandakini Corridor (Uttarakhand):** Predicted Risk **`3.3%`**, Peak 15d Rain **`159.0 mm`** (10 real OSM roads & 32 real buildings mapped).
+* **Wayanad / Meppadi (Kerala Western Ghats, July 30, 2024 Event):** Predicted Risk **`98.7%`**, Peak 15d Rain **`233.1 mm`** (9 real OSM roads & 66 real buildings mapped).
+* **Rudraprayag / NH-107 Mandakini Corridor (Uttarakhand):** Predicted Risk **`26.1%`**, Peak 15d Rain **`159.0 mm`** (10 real OSM roads & 32 real buildings mapped).
+* **Joshimath / NH-7 Alaknanda Slope (Uttarakhand):** Predicted Risk **`19.6%`**, Peak 15d Rain **`123.4 mm`** (37 real OSM roads & 2 real buildings mapped).
+* **Uttarkashi / NH-34 Bhagirathi Corridor (Uttarakhand):** Predicted Risk **`10.5%`**, Peak 15d Rain **`98.9 mm`** (105 real OSM roads & 35 real buildings mapped).
 
 ---
 

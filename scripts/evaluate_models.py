@@ -123,7 +123,7 @@ def run_evaluation(data_dir="./data/processed", checkpoint_dir="./checkpoints"):
     train_proposed_metrics = _evaluate_model_prefix(proposed_model, train_ds, device, prefix_t=3)
     train_baseline_metrics = _evaluate_model_prefix(baseline_model, train_ds, device, prefix_t=3)
     print(
-        f"Training Split (72 patches) -> Proposed Swin: Acc={train_proposed_metrics['Accuracy']:.4f}, "
+        f"Training Split ({len(train_ds)} patches) -> Proposed Swin: Acc={train_proposed_metrics['Accuracy']:.4f}, "
         f"AUC={train_proposed_metrics['ROC-AUC']:.4f}, IoU={train_proposed_metrics['IoU']:.4f} | "
         f"Baseline IoU={train_baseline_metrics['IoU']:.4f}"
     )

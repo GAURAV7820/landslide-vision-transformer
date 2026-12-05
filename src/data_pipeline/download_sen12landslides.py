@@ -20,6 +20,7 @@ import re
 import shutil
 import tarfile
 import datetime
+import time
 import numpy as np
 import requests
 import h5py
@@ -39,37 +40,37 @@ CATCHMENT_CONFIGS = [
         "split": "train",
         "folder": "Catchment_A_Chimanimani",
         "inventory": "chimanimani",
-        "s1_parts": [1],
-        "s2_parts": [1],
-        "target_pos": 14,
-        "target_neg": 10,
+        "s1_parts": [1, 2],
+        "s2_parts": [1, 2],
+        "target_pos": 40,
+        "target_neg": 30,
     },
     {
         "split": "train",
         "folder": "Catchment_B_Hiroshima",
         "inventory": "hiroshima",
-        "s1_parts": [4],
-        "s2_parts": [7],
-        "target_pos": 14,
-        "target_neg": 10,
+        "s1_parts": [4, 5],
+        "s2_parts": [7, 8],
+        "target_pos": 40,
+        "target_neg": 30,
     },
     {
         "split": "train",
         "folder": "Catchment_C_Italy",
         "inventory": "italy",
-        "s1_parts": [8],
-        "s2_parts": [15],
-        "target_pos": 14,
-        "target_neg": 10,
+        "s1_parts": [8, 9],
+        "s2_parts": [15, 16],
+        "target_pos": 40,
+        "target_neg": 30,
     },
     {
         "split": "test_holdout",
         "folder": "Catchment_D_Kyrgyzstan",
         "inventory": "kyrgyzstan1",
-        "s1_parts": [12],
-        "s2_parts": [22],
-        "target_pos": 14,
-        "target_neg": 10,
+        "s1_parts": [12, 13],
+        "s2_parts": [22, 23],
+        "target_pos": 24,
+        "target_neg": 16,
     },
 ]
 
@@ -223,6 +224,7 @@ def _process_aligned_pair(s2_bytes, s1_bytes, catchment_name, fetch_osm=True):
 
         # Real OpenStreetMap vector query for this exact bounding box
         if fetch_osm:
+            time.sleep(0.15)
             osm_data = fetch_real_osm_vectors(min_lat, min_lon, max_lat, max_lon, h=256, w=256, timeout=15)
         else:
             osm_data = {"source": "Not fetched", "highways": [], "buildings": [], "farmland_polygons": [], "road_names": []}
@@ -303,27 +305,51 @@ def ingest_sen12landslides(processed_dir="./data/processed", clean_old=True):
         out_dir = os.path.join(processed_dir, split, folder)
         os.makedirs(out_dir, exist_ok=True)
         existing_npz = [f for f in os.listdir(out_dir) if f.endswith(".npz")]
-        if not clean_old and len(existing_npz) >= cfg["target_pos"] + cfg["target_neg"]:
-            print(f"\n[2/3] Skipping {folder}: already has {len(existing_npz)} patches.")
+        existing_ids = set()
+        pos_count, neg_count = 0, 0
+        if not clean_old:
             for fn in sorted(existing_npz):
-                manifest[split].append({"path": os.path.join(out_dir, fn), "catchment": folder, "label": -1})
-            total_saved += len(existing_npz)
+                existing_ids.add(fn[:-4])
+                fpath = os.path.join(out_dir, fn)
+                with np.load(fpath) as existing_data:
+                    lbl = int(float(existing_data["label"]) > 0.5)
+                if lbl == 1:
+                    pos_count += 1
+                else:
+                    neg_count += 1
+                manifest[split].append({"path": fpath, "catchment": folder, "label": lbl})
+                total_saved += 1
+
+        if pos_count >= cfg["target_pos"] and neg_count >= cfg["target_neg"]:
+            print(f"\n[2/3] Skipping {folder}: already has {pos_count} pos + {neg_count} neg patches.")
             continue
 
-        print(f"\n[2/3] Processing {folder} (inventory: {inv}, split: {split})...")
+        print(
+            f"\n[2/3] Processing {folder} (inventory: {inv}, split: {split}) | "
+            f"existing: {pos_count} pos + {neg_count} neg -> target: {cfg['target_pos']} pos + {cfg['target_neg']} neg..."
+        )
         items = by_inv.get(inv, [])
 
         # Stream S1 tarball first to discover IDs physically present in s1_parts, then select pos + neg
         pos_lookup = {os.path.basename(x["s1asc"]): x for x in items if x.get("pixel_annotated", 0) > 0}
         neg_lookup = {os.path.basename(x["s1asc"]): x for x in items if x.get("pixel_annotated", 0) == 0}
 
+        def _id_allowed(it):
+            id_num = it["id"].split("_")[-1]
+            if inv == "italy":
+                return len(id_num) == 4 and id_num.startswith(("53", "54", "55", "56", "57", "58", "59"))
+            if inv == "kyrgyzstan1":
+                return "489" <= id_num < "5820"
+            return True
+
         s1_bytes_map = {}
         selected_items = []
-        pos_count, neg_count = 0, 0
 
         for part in cfg["s1_parts"]:
+            if pos_count >= cfg["target_pos"] and neg_count >= cfg["target_neg"]:
+                break
             url = f"{BASE_SEN12_URL}/data_harmonized/s1asc/s1asc_part{part:02d}.tar.gz"
-            print(f"      Scanning s1asc_part{part:02d}.tar.gz for aligned landslide & stable patches...")
+            print(f"      Scanning s1asc_part{part:02d}.tar.gz for new landslide & stable patches...")
             resp = requests.get(url, stream=True, timeout=120)
             try:
                 with tarfile.open(fileobj=resp.raw, mode="r|gz") as tar:
@@ -331,35 +357,29 @@ def ingest_sen12landslides(processed_dir="./data/processed", clean_old=True):
                         if not member.isfile():
                             continue
                         bname = os.path.basename(member.name)
-                        # Restrict Kyrgyzstan / Italy IDs so they hit our exact s2_parts quickly
-                        def _id_allowed(it):
-                            id_num = it["id"].split("_")[-1]
-                            if inv == "italy":
-                                return len(id_num) == 4 and id_num.startswith(("53", "54", "55", "56", "57", "58", "59"))
-                            if inv == "kyrgyzstan1":
-                                return "489" <= id_num < "5820"
-                            return True
 
                         if bname in pos_lookup and pos_count < cfg["target_pos"]:
                             item = pos_lookup[bname]
-                            if not _id_allowed(item):
+                            if item["id"] in existing_ids or not _id_allowed(item):
                                 continue
                             s1_bytes_map[item["id"]] = tar.extractfile(member).read()
                             selected_items.append(item)
+                            existing_ids.add(item["id"])
                             pos_count += 1
                         elif bname in neg_lookup and neg_count < cfg["target_neg"]:
                             item = neg_lookup[bname]
-                            if not _id_allowed(item):
+                            if item["id"] in existing_ids or not _id_allowed(item):
                                 continue
                             s1_bytes_map[item["id"]] = tar.extractfile(member).read()
                             selected_items.append(item)
+                            existing_ids.add(item["id"])
                             neg_count += 1
                         if pos_count >= cfg["target_pos"] and neg_count >= cfg["target_neg"]:
                             break
             finally:
                 resp.close()
 
-        print(f"      Matched {pos_count} landslide + {neg_count} stable S1 patches. Streaming matching S2 files...")
+        print(f"      Selected {len(selected_items)} new patches (total target reached: {pos_count} pos + {neg_count} neg). Streaming matching S2 files...")
         needed_s2 = [os.path.basename(x["s2"]) for x in selected_items]
         s2_bytes_map = _stream_needed_nc("s2", cfg["s2_parts"], needed_s2)
 

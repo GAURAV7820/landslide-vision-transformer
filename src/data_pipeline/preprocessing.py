@@ -9,6 +9,7 @@ Routines:
 - Historical 15-day ERA5 Antecedent Rainfall Fetcher (Open-Meteo Archive API)
 """
 import datetime
+import time
 import numpy as np
 import requests
 
@@ -98,22 +99,25 @@ def fetch_era5_rainfall_15d(lat, lon, dates_list):
         f"?latitude={lat:.4f}&longitude={lon:.4f}"
         f"&start_date={start_d}&end_date={end_d}&daily=precipitation_sum&timezone=UTC"
     )
-    try:
-        resp = requests.get(url, timeout=15)
-        if resp.status_code == 200:
-            daily = resp.json().get("daily", {})
-            rain_map = {
-                d: (float(v) if v is not None else 0.0)
-                for d, v in zip(daily.get("time", []), daily.get("precipitation_sum", []))
-            }
-            out = []
-            for target_d in parsed_dates:
-                cum = sum(
-                    rain_map.get((target_d - datetime.timedelta(days=delta)).strftime("%Y-%m-%d"), 0.0)
-                    for delta in range(15)
-                )
-                out.append(round(cum, 2))
-            return out, "Open-Meteo ERA5 Historical Reanalysis"
-    except Exception:
-        pass
+    for attempt in range(3):
+        try:
+            resp = requests.get(url, timeout=15)
+            if resp.status_code == 200:
+                daily = resp.json().get("daily", {})
+                rain_map = {
+                    d: (float(v) if v is not None else 0.0)
+                    for d, v in zip(daily.get("time", []), daily.get("precipitation_sum", []))
+                }
+                out = []
+                for target_d in parsed_dates:
+                    cum = sum(
+                        rain_map.get((target_d - datetime.timedelta(days=delta)).strftime("%Y-%m-%d"), 0.0)
+                        for delta in range(15)
+                    )
+                    out.append(round(cum, 2))
+                return out, "Open-Meteo ERA5 Historical Reanalysis"
+            if resp.status_code in (429, 500, 502, 503, 504):
+                time.sleep(1.5 * (attempt + 1))
+        except Exception:
+            time.sleep(1.0 * (attempt + 1))
     return [0.0] * len(parsed_dates), "Open-Meteo ERA5 Unavailable"
