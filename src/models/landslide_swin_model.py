@@ -18,14 +18,14 @@ except ImportError:
 
 if TORCH_AVAILABLE:
     class LandslideSwinModel(nn.Module):
-        def __init__(self, in_channels=11, num_timesteps=4, embed_dim=48):
+        def __init__(self, in_channels=11, num_timesteps=4, embed_dim=48, pretrained=True):
             super().__init__()
             self.in_channels = in_channels
             self.num_timesteps = num_timesteps
             self.embed_dim = embed_dim
 
-            # 1. Swin Spatial Feature Encoder (11 raw + 11 delta + NDVI, dNDVI, NDWI, dNDWI = 26 channels)
-            self.encoder = MultiTemporalSwinEncoder(in_channels=in_channels * 2 + 4, embed_dim=embed_dim)
+            # 1. Pretrained Swin-Tiny Spatial Feature Encoder (11 raw + 11 delta + NDVI, dNDVI, NDWI, dNDWI = 26 channels)
+            self.encoder = MultiTemporalSwinEncoder(in_channels=in_channels * 2 + 4, embed_dim=embed_dim, pretrained=pretrained)
 
             # 2. Multi-Scale Temporal Attention Fusion Modules
             # Fuses temporal observations across each hierarchical stage
@@ -125,6 +125,64 @@ if TORCH_AVAILABLE:
             if return_attention:
                 return risk_prob, seg_mask, attn_avg
             return risk_prob, seg_mask
+
+        def forward_train_with_prefix(self, x, prefix_indices):
+            """
+            Single-pass training helper: encodes all T=4 frames once, then evaluates both full sequence
+            and per-sample causal prefixes (reusing exact identical frame features up to k).
+            """
+            B, C, T, H, W = x.shape
+            x_delta, phys_maps, phys_summary = self._extract_physics_bands(x)
+            x_aug = torch.cat([x, x_delta, phys_maps], dim=1)
+            x_time = x_aug.permute(0, 2, 1, 3, 4).contiguous().view(B * T, C * 2 + 4, H, W)
+
+            s0, s1, s2, s3, s4 = self.encoder(x_time)
+            s0_t = s0.view(B, T, s0.shape[1], H, W)
+            s1_t = s1.view(B, T, s1.shape[1], s1.shape[2], s1.shape[3])
+            s2_t = s2.view(B, T, s2.shape[1], s2.shape[2], s2.shape[3])
+            s3_t = s3.view(B, T, s3.shape[1], s3.shape[2], s3.shape[3])
+            s4_t = s4.view(B, T, s4.shape[1], s4.shape[2], s4.shape[3])
+
+            # Full sequence outputs
+            high_res_full = s0_t[:, -1] - s0_t[:, 0] + 0.5 * s0_t[:, -1]
+            risk_full = self.classifier(self.fusion_s4(s4_t), phys_summary=phys_summary)
+            mask_full = self.decoder(
+                [self.fusion_s1(s1_t), self.fusion_s2(s2_t), self.fusion_s3(s3_t), self.fusion_s4(s4_t)],
+                high_res_skip=high_res_full,
+            )
+
+            # Build prefix index tensor [B, T] clamping t > k to k (evaluate causal risk head cheaply in feature space)
+            idx = torch.arange(T, device=x.device).unsqueeze(0).expand(B, T)
+            k_col = prefix_indices.to(x.device).unsqueeze(1).expand(B, T)
+            pref_idx = torch.minimum(idx, k_col)
+
+            b_idx = torch.arange(B, device=x.device).unsqueeze(1)
+            s4_p = s4_t[b_idx, pref_idx]
+
+            # Build causal physical summary up to prefix k cleanly
+            k_1d = prefix_indices.to(x.device)
+            b1 = torch.arange(B, device=x.device)
+            ndvi_all, d_ndvi_all, ndwi_all = phys_maps[:, 0], phys_maps[:, 1], phys_maps[:, 2]
+            x_last = x[b1, :, k_1d]
+            xd_last = x_delta[b1, :, k_1d]
+            rain_masked = x[:, 9].masked_fill(idx[:, :, None, None] > k_col[:, :, None, None], float("-inf"))
+            phys_pref = torch.stack([
+                x_last[:, 0].mean(dim=(1, 2)),
+                x_last[:, 1].mean(dim=(1, 2)),
+                x_last[:, 8].mean(dim=(1, 2)),
+                x_last[:, 8].amax(dim=(1, 2)),
+                x_last[:, 9].mean(dim=(1, 2)),
+                rain_masked.amax(dim=(1, 2, 3)),
+                x_last[:, 10].mean(dim=(1, 2)),
+                ndvi_all[b1, k_1d].mean(dim=(1, 2)),
+                ndwi_all[b1, k_1d].mean(dim=(1, 2)),
+                xd_last[:, 9].mean(dim=(1, 2)),
+                d_ndvi_all[b1, k_1d].mean(dim=(1, 2)),
+                xd_last[:, 0].abs().mean(dim=(1, 2)),
+            ], dim=1)
+
+            risk_pref = self.classifier(self.fusion_s4(s4_p), phys_summary=phys_pref)
+            return risk_full, mask_full, risk_pref
 else:
     class LandslideSwinModel:
         pass

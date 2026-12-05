@@ -113,7 +113,7 @@ def run_evaluation(data_dir="./data/processed", checkpoint_dir="./checkpoints"):
     print(f"Loaded {len(train_ds)} train patches (A, B, C) and {len(holdout_ds)} unseen hold-out patches (Catchment D: Kyrgyzstan).")
 
     baseline_model = MultiTemporalUNetBaseline(in_channels=11, num_timesteps=4, base_features=24).to(device)
-    proposed_model = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48).to(device)
+    proposed_model = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48, pretrained=False).to(device)
 
     b_ckpt = torch.load(os.path.join(checkpoint_dir, "baseline_best.pth"), map_location=device)
     p_ckpt = torch.load(os.path.join(checkpoint_dir, "proposed_best.pth"), map_location=device)

@@ -16,7 +16,7 @@ from src.loss.compound_loss import CompoundLandslideLoss
 from src.utils.metrics import compute_segmentation_metrics, compute_classification_metrics
 
 
-def train_baseline(data_dir, epochs=14, batch_size=8, lr=1e-3, checkpoint_dir="./checkpoints"):
+def train_baseline(data_dir, epochs=8, batch_size=4, lr=1e-3, checkpoint_dir="./checkpoints"):
     import torch
 
     device = get_device()
@@ -34,7 +34,7 @@ def train_baseline(data_dir, epochs=14, batch_size=8, lr=1e-3, checkpoint_dir=".
     total_params = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"      Trainable Parameters: {total_params:,}")
 
-    criterion = CompoundLandslideLoss(focal_weight=12.0, dice_weight=2.5, cls_weight=2.5)
+    criterion = CompoundLandslideLoss(focal_weight=12.0, dice_weight=2.5, cls_weight=2.0)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=3e-2)
 
     best_score = -1.0
@@ -115,7 +115,7 @@ def train_baseline(data_dir, epochs=14, batch_size=8, lr=1e-3, checkpoint_dir=".
             "val_f1": cls_m["F1"],
         })
 
-        if epoch >= 8 and val_score > best_score:
+        if epoch >= 4 and val_score > best_score:
             best_score = val_score
             torch.save({
                 "model_state": model.state_dict(),
@@ -132,4 +132,4 @@ def train_baseline(data_dir, epochs=14, batch_size=8, lr=1e-3, checkpoint_dir=".
 
 if __name__ == "__main__":
     data_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "processed"))
-    train_baseline(data_path, epochs=14, batch_size=8)
+    train_baseline(data_path, epochs=8, batch_size=4)

@@ -68,7 +68,7 @@ def run_ablation_study(data_dir="./data/processed", checkpoint_dir="./checkpoint
     device = get_device()
     holdout_ds = LandslideDataset(data_dir, split="test_holdout", augment=False)
 
-    proposed_model = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48).to(device)
+    proposed_model = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48, pretrained=False).to(device)
     baseline_model = MultiTemporalUNetBaseline(in_channels=11, num_timesteps=4, base_features=24).to(device)
 
     proposed_model.load_state_dict(torch.load(os.path.join(checkpoint_dir, "proposed_best.pth"), map_location=device)["model_state"])

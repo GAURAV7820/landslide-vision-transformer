@@ -259,7 +259,7 @@ def load_trained_model(is_prop, ckpt_path, ckpt_mtime):
     checkpoint = torch.load(ckpt_path, map_location=device)
     if is_prop:
         from src.models.landslide_swin_model import LandslideSwinModel
-        m = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48).to(device)
+        m = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48, pretrained=False).to(device)
     else:
         from src.models.baselines import MultiTemporalUNetBaseline
         m = MultiTemporalUNetBaseline(in_channels=11, num_timesteps=4, base_features=24).to(device)
@@ -431,19 +431,18 @@ with tab1:
         with res_col2:
             st.markdown("**Predicted Mask**")
             fig_mask, ax_mask = plt.subplots(figsize=(4, 4))
-            # Two-tier transparent probability display: >=0.50 deep red, 0.35-0.49 marginal orange, <0.35 clean background
-            pred_clean = np.where(active_mask >= 0.50, active_mask, np.where(active_mask >= 0.35, active_mask * 0.65, 0.0))
+            pred_clean = np.where(active_mask >= 0.50, active_mask, 0.0)
             ax_mask.imshow(pred_clean, cmap="Reds", vmin=0.0, vmax=1.0)
             iou_note = ""
             if has_gt_mask and label >= 0.5 and (not event_date or s2_dates[time_idx] >= event_date):
                 gt_bin = mask > 0.5
                 pred_bin = active_mask >= 0.5
                 patch_iou = float((pred_bin & gt_bin).sum()) / float((pred_bin | gt_bin).sum() + 1e-6)
-                iou_note = f" | IoU@0.50: {patch_iou:.3f}"
+                iou_note = f" | IoU vs GT: {patch_iou:.3f}"
             plt.axis("off")
             fig_mask.tight_layout()
             _render_fig(fig_mask)
-            st.caption(f"Live PyTorch (>=0.50 red / >=0.35 marginal) | Peak: {active_mask.max():.2f}{iou_note}")
+            st.caption(f"Live PyTorch (>=0.50) | Peak: {active_mask.max():.2f}{iou_note}")
 
         with res_col3:
             if has_gt_mask:
