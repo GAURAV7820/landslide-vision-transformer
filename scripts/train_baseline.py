@@ -10,7 +10,7 @@ import numpy as np
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.utils.device import get_device, print_hardware_summary
-from src.data_pipeline.dataset import get_dataloaders, build_causal_prefix_batch
+from src.data_pipeline.dataset import get_dataloaders, build_causal_prefix_batch, split_dual_horizon
 from src.models.baselines import MultiTemporalUNetBaseline
 from src.loss.compound_loss import CompoundLandslideLoss
 from src.utils.metrics import compute_segmentation_metrics, compute_classification_metrics
@@ -52,16 +52,21 @@ def train_baseline(data_dir, epochs=8, batch_size=4, lr=1e-3, checkpoint_dir="./
             labels = labels.to(device)
             event_flags = event_flags.to(device)
 
-            optimizer.zero_grad()
-            pred_prob, pred_mask = model(tensors)
-            loss_full, _ = criterion(pred_prob, pred_mask, labels, masks)
+            x_pre, x_seg = split_dual_horizon(tensors)
 
-            t_pref, m_pref, l_pref = build_causal_prefix_batch(tensors, masks, labels, event_flags=event_flags)
+            optimizer.zero_grad()
+            pred_prob_seg, pred_mask_seg = model(x_seg)
+            loss_seg_full, _ = criterion(pred_prob_seg, pred_mask_seg, labels, masks)
+
+            pred_prob_pre, _ = model(x_pre)
+            loss_pre_cls = criterion.bce_cls(pred_prob_pre, labels)
+
+            t_pref, m_pref, l_pref = build_causal_prefix_batch(x_pre, masks, labels, event_flags=event_flags)
             p_pref, mk_pref = model(t_pref)
             loss_pref, _ = criterion(p_pref, mk_pref, l_pref, m_pref)
             loss_hazard = criterion.bce_cls(p_pref, l_pref)
 
-            loss = loss_full + 0.25 * loss_pref + 1.25 * loss_hazard
+            loss = loss_seg_full + 1.5 * loss_pre_cls + 0.25 * loss_pref + 1.25 * loss_hazard
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             optimizer.step()
@@ -79,14 +84,16 @@ def train_baseline(data_dir, epochs=8, batch_size=4, lr=1e-3, checkpoint_dir="./
                 masks = masks.to(device)
                 labels = labels.to(device)
 
-                pred_prob, pred_mask = model(tensors)
-                loss, _ = criterion(pred_prob, pred_mask, labels, masks)
+                x_pre, x_seg = split_dual_horizon(tensors)
+                pred_prob_pre, _ = model(x_pre)
+                _, pred_mask_seg = model(x_seg)
+                loss, _ = criterion(pred_prob_pre, pred_mask_seg, labels, masks)
                 val_loss += loss.item()
 
                 all_masks.append(masks.cpu().numpy())
-                all_pred_masks.append(pred_mask.cpu().numpy())
+                all_pred_masks.append(pred_mask_seg.cpu().numpy())
                 all_labels.append(labels.cpu().numpy())
-                all_probs.append(pred_prob.cpu().numpy())
+                all_probs.append(pred_prob_pre.cpu().numpy())
 
         val_loss /= max(len(val_loader), 1)
         y_m_true = np.concatenate(all_masks, axis=0)

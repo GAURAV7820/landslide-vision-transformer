@@ -14,7 +14,7 @@ import numpy as np
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.utils.device import get_device
-from src.data_pipeline.dataset import LandslideDataset
+from src.data_pipeline.dataset import LandslideDataset, split_dual_horizon
 from src.data_pipeline.preprocessing import standardize_physical_tensor
 from src.models.landslide_swin_model import LandslideSwinModel
 from src.models.baselines import MultiTemporalUNetBaseline
@@ -22,33 +22,38 @@ from src.utils.metrics import compute_segmentation_metrics, compute_classificati
 from src.utils.osm_exposure import compute_osm_exposure
 
 
-def _evaluate_model_prefix(model, dataset, device, prefix_t=3):
-    """Runs real causal prefix inference using frames 0..prefix_t (repeating prefix_t up to T=4)."""
+def _evaluate_model_horizon(model, dataset, device, prefix_t=3, horizon="pre", batch_size=4):
+    """
+    Evaluates causal 4-frame horizon view using batched inference:
+      - horizon='pre': evaluates [T-6M, T-3M, T-1M, T-1W] up to prefix_t (0..3), 100% pure pre-event.
+      - horizon='seg_post': evaluates [T-6M, T-3M, T-1W, Post-Event] for T5 post-event scar verification.
+    """
     import torch
+    from torch.utils.data import DataLoader
     model.eval()
+    loader = DataLoader(dataset, batch_size=batch_size, shuffle=False, num_workers=0)
     all_masks, all_pred_masks = [], []
     all_labels, all_probs = [], []
 
     with torch.no_grad():
-        for i in range(len(dataset)):
-            tensor, mask, label = dataset[i]
-            # Build causal prefix: only use observations up to time index prefix_t
-            if prefix_t < 3:
-                t_sub = tensor.clone()
-                for future_t in range(prefix_t + 1, 4):
-                    t_sub[:, future_t] = tensor[:, prefix_t]
+        for tensors, masks, labels in loader:
+            x_pre, x_seg = split_dual_horizon(tensors)
+            if horizon == "seg_post":
+                t_sub = x_seg
             else:
-                t_sub = tensor
+                t_sub = x_pre.clone()
+                if prefix_t < 3:
+                    for future_t in range(prefix_t + 1, 4):
+                        t_sub[:, :, future_t] = x_pre[:, :, prefix_t]
 
-            inp = t_sub.unsqueeze(0).to(device)
-            p_prob, p_mask = model(inp)
-            all_probs.append(float(p_prob.squeeze().cpu().item()))
-            all_pred_masks.append(p_mask.squeeze(0).cpu().numpy())
-            all_masks.append(mask.numpy())
-            all_labels.append(float(label.item()))
+            p_prob, p_mask = model(t_sub.to(device))
+            all_probs.extend(p_prob.view(-1).cpu().tolist())
+            all_pred_masks.append(p_mask.cpu().numpy())
+            all_masks.append(masks.numpy())
+            all_labels.extend(labels.view(-1).cpu().tolist())
 
-    y_m_true = np.array(all_masks)
-    y_m_pred = np.array(all_pred_masks)
+    y_m_true = np.concatenate(all_masks, axis=0)
+    y_m_pred = np.concatenate(all_pred_masks, axis=0)
     y_c_true = np.array(all_labels)
     y_c_prob = np.array(all_probs)
 
@@ -79,12 +84,19 @@ def _evaluate_india_sites(model, data_dir, device):
             d = np.load(fp)
             tensor = standardize_physical_tensor(d["tensor"])
             t_norm = torch.from_numpy(tensor).unsqueeze(0).to(device)
-            p_prob, p_mask = model(t_norm)
-            prob = float(p_prob.squeeze().cpu().item())
-            pmask = p_mask.squeeze().cpu().numpy()
+            x_pre, x_seg = split_dual_horizon(t_norm)
+            p_prob_pre, _ = model(x_pre)
+            _, p_mask_seg = model(x_seg)
+            prob = float(p_prob_pre.squeeze().cpu().item())
+            pmask = p_mask_seg.squeeze().cpu().numpy()
             meta = json.loads(str(d["metadata_json"])) if "metadata_json" in d else {}
             catchment = meta.get("catchment", os.path.basename(os.path.dirname(fp)))
             osm_rep = compute_osm_exposure(pmask, catchment, osm_vectors=meta.get("osm"))
+            has_gt = bool(d["has_gt_mask"]) if "has_gt_mask" in d else False
+            gt_mask = (d["mask"] > 0.5) if has_gt else None
+            pred_bin = pmask >= 0.50
+            gt_px = int(gt_mask.sum()) if has_gt else None
+            iou_gt = round(float((pred_bin & gt_mask).sum()) / float((pred_bin | gt_mask).sum() + 1e-6), 4) if has_gt else None
             results.append({
                 "patch_id": os.path.basename(fp),
                 "catchment": catchment,
@@ -92,6 +104,9 @@ def _evaluate_india_sites(model, data_dir, device):
                 "rainfall_mm": meta.get("rain_15d_mm", []),
                 "predicted_risk_prob": round(prob, 4),
                 "scar_area_ha": osm_rep["scar_area_ha"],
+                "has_gt_mask": has_gt,
+                "gt_scar_px": gt_px,
+                "iou_vs_gt": iou_gt,
                 "osm_buildings_in_patch": osm_rep["total_osm_buildings_in_patch"],
                 "osm_buildings_impacted": osm_rep["buildings_impacted"],
                 "osm_highways_in_patch": osm_rep["total_osm_highways_in_patch"],
@@ -108,9 +123,9 @@ def run_evaluation(data_dir="./data/processed", checkpoint_dir="./checkpoints"):
     print("=" * 75)
 
     device = get_device()
-    holdout_ds = LandslideDataset(data_dir, split="test_holdout", augment=False)
-    train_ds = LandslideDataset(data_dir, split="train", augment=False)
-    print(f"Loaded {len(train_ds)} train patches (A, B, C) and {len(holdout_ds)} unseen hold-out patches (Catchment D: Kyrgyzstan).")
+    holdout_ds = LandslideDataset(data_dir, split="test_holdout", augment=False, cache_in_ram=True)
+    train_ds = LandslideDataset(data_dir, split="train", augment=False, cache_in_ram=False)
+    print(f"Loaded {len(train_ds)} train patches (A, B, C, E) and {len(holdout_ds)} unseen hold-out patches (Catchment D: Kyrgyzstan).")
 
     baseline_model = MultiTemporalUNetBaseline(in_channels=11, num_timesteps=4, base_features=24).to(device)
     proposed_model = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48, pretrained=False).to(device)
@@ -120,25 +135,35 @@ def run_evaluation(data_dir="./data/processed", checkpoint_dir="./checkpoints"):
     baseline_model.load_state_dict(b_ckpt["model_state"])
     proposed_model.load_state_dict(p_ckpt["model_state"])
 
-    train_proposed_metrics = _evaluate_model_prefix(proposed_model, train_ds, device, prefix_t=3)
-    train_baseline_metrics = _evaluate_model_prefix(baseline_model, train_ds, device, prefix_t=3)
+    tr_p_pre = _evaluate_model_horizon(proposed_model, train_ds, device, prefix_t=3, horizon="pre")
+    tr_p_seg = _evaluate_model_horizon(proposed_model, train_ds, device, horizon="seg_post")
+    train_proposed_metrics = {**tr_p_pre, "IoU": tr_p_seg["IoU"], "Dice": tr_p_seg["Dice"]}
+
+    tr_b_pre = _evaluate_model_horizon(baseline_model, train_ds, device, prefix_t=3, horizon="pre")
+    tr_b_seg = _evaluate_model_horizon(baseline_model, train_ds, device, horizon="seg_post")
+    train_baseline_metrics = {**tr_b_pre, "IoU": tr_b_seg["IoU"], "Dice": tr_b_seg["Dice"]}
     print(
-        f"Training Split ({len(train_ds)} patches) -> Proposed Swin: Acc={train_proposed_metrics['Accuracy']:.4f}, "
-        f"AUC={train_proposed_metrics['ROC-AUC']:.4f}, IoU={train_proposed_metrics['IoU']:.4f} | "
-        f"Baseline IoU={train_baseline_metrics['IoU']:.4f}"
+        f"Training Split ({len(train_ds)} patches) -> Proposed Swin: Pre Acc={train_proposed_metrics['Accuracy']:.4f}, "
+        f"Pre AUC={train_proposed_metrics['ROC-AUC']:.4f}, Post IoU={train_proposed_metrics['IoU']:.4f} | "
+        f"Baseline Post IoU={train_baseline_metrics['IoU']:.4f}"
     )
 
-    print("\nRunning real forward passes across all 4 causal observation windows...")
-    window_labels = ["T1_Early", "T2_Mid", "T3_PreEvent", "T4_Event"]
+    print("\nRunning dual-horizon inference (T1..T4 Pure Pre-Event + T5 Post-Event Verification)...")
     window_metrics = {}
-    for t_idx, w_name in enumerate(window_labels):
-        b_m = _evaluate_model_prefix(baseline_model, holdout_ds, device, prefix_t=t_idx)
-        p_m = _evaluate_model_prefix(proposed_model, holdout_ds, device, prefix_t=t_idx)
+    pre_labels = ["T1_6M_Pre", "T2_3M_Pre", "T3_1M_Pre", "T4_1W_Pre"]
+    for t_idx, w_name in enumerate(pre_labels):
+        b_m = _evaluate_model_horizon(baseline_model, holdout_ds, device, prefix_t=t_idx, horizon="pre")
+        p_m = _evaluate_model_horizon(proposed_model, holdout_ds, device, prefix_t=t_idx, horizon="pre")
         window_metrics[t_idx] = {"label": w_name, "baseline": b_m, "proposed": p_m}
-        print(f"  Window {w_name}: Proposed IoU={p_m['IoU']:.4f} Acc={p_m['Accuracy']:.4f} | Baseline IoU={b_m['IoU']:.4f} Acc={b_m['Accuracy']:.4f}")
+        print(f"  Window {w_name} (Pure Pre-Event): Proposed Cls Acc={p_m['Accuracy']:.4f} AUC={p_m['ROC-AUC']:.4f} | Baseline Acc={b_m['Accuracy']:.4f}")
 
-    baseline_metrics = window_metrics[3]["baseline"]
-    proposed_metrics = window_metrics[3]["proposed"]
+    b_post = _evaluate_model_horizon(baseline_model, holdout_ds, device, horizon="seg_post")
+    p_post = _evaluate_model_horizon(proposed_model, holdout_ds, device, horizon="seg_post")
+    window_metrics[4] = {"label": "T5_PostVerify", "baseline": b_post, "proposed": p_post}
+    print(f"  Window T5_PostVerify (Pre+Post Seg): Proposed IoU={p_post['IoU']:.4f} Dice={p_post['Dice']:.4f} | Baseline IoU={b_post['IoU']:.4f}")
+
+    baseline_metrics = {**window_metrics[3]["baseline"], "IoU": b_post["IoU"], "Dice": b_post["Dice"]}
+    proposed_metrics = {**window_metrics[3]["proposed"], "IoU": p_post["IoU"], "Dice": p_post["Dice"]}
 
     table_md = format_metrics_table(baseline_metrics, proposed_metrics)
     print("\n" + table_md)
@@ -156,9 +181,9 @@ def run_evaluation(data_dir="./data/processed", checkpoint_dir="./checkpoints"):
 
     out_file = os.path.join(os.path.dirname(__file__), "..", "evaluation_results.json")
     results = {
-        "evaluation_protocol": "Strict Geographic Hold-Out Cross-Validation (Zero Label Leakage)",
+        "evaluation_protocol": "Dual-Horizon Strict Hold-Out CV: Cls purely Pre-Event (T-6M..T-1W); Seg verified at T5 (Pre + Post-Event)",
         "dataset_source": "Sen12Landslides (Nature Scientific Data 2025) + Open-Meteo ERA5 + Real OSM",
-        "train_catchments": ["Chimanimani", "Hiroshima", "Italy"],
+        "train_catchments": ["Chimanimani", "Hiroshima", "Italy", "China"],
         "test_catchment": "Kyrgyzstan (Tian Shan Belt)",
         "num_train_patches": len(train_ds),
         "num_holdout_patches": len(holdout_ds),

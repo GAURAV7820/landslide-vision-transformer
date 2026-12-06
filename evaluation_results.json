@@ -1,106 +1,130 @@
 {
-    "evaluation_protocol": "Strict Geographic Hold-Out Cross-Validation (Zero Label Leakage)",
+    "evaluation_protocol": "Dual-Horizon Strict Hold-Out CV: Cls purely Pre-Event (T-6M..T-1W); Seg verified at T5 (Pre + Post-Event)",
     "dataset_source": "Sen12Landslides (Nature Scientific Data 2025) + Open-Meteo ERA5 + Real OSM",
     "train_catchments": [
         "Chimanimani",
         "Hiroshima",
-        "Italy"
+        "Italy",
+        "China"
     ],
     "test_catchment": "Kyrgyzstan (Tian Shan Belt)",
-    "num_train_patches": 210,
+    "num_train_patches": 252,
     "num_holdout_patches": 40,
     "train_baseline_metrics": {
-        "Accuracy": 0.9095,
-        "ROC-AUC": 0.9728,
-        "Precision": 0.9808,
-        "Recall": 0.8571,
-        "F1": 0.9148,
+        "Accuracy": 0.8294,
+        "ROC-AUC": 0.9243,
+        "Precision": 0.8864,
+        "Recall": 0.8069,
+        "F1": 0.8448,
         "IoU": 0.0,
         "Dice": 0.0,
-        "FNR": 0.1429
+        "FNR": 0.1931
     },
     "train_proposed_metrics": {
-        "Accuracy": 0.9048,
-        "ROC-AUC": 0.9717,
-        "Precision": 0.896,
-        "Recall": 0.9412,
-        "F1": 0.918,
-        "IoU": 0.3535,
-        "Dice": 0.5223,
-        "FNR": 0.0588
+        "Accuracy": 0.8056,
+        "ROC-AUC": 0.8811,
+        "Precision": 0.8,
+        "Recall": 0.8828,
+        "F1": 0.8393,
+        "IoU": 0.2835,
+        "Dice": 0.4418,
+        "FNR": 0.1172
     },
     "baseline_metrics": {
-        "Accuracy": 0.625,
-        "ROC-AUC": 0.7031,
-        "Precision": 0.6667,
-        "Recall": 0.75,
-        "F1": 0.7059,
+        "Accuracy": 0.525,
+        "ROC-AUC": 0.4453,
+        "Precision": 0.5758,
+        "Recall": 0.7917,
+        "F1": 0.6667,
         "IoU": 0.0,
         "Dice": 0.0,
-        "FNR": 0.25
+        "FNR": 0.2083
     },
     "proposed_metrics": {
-        "Accuracy": 0.475,
-        "ROC-AUC": 0.4792,
-        "Precision": 0.5556,
-        "Recall": 0.625,
-        "F1": 0.5882,
-        "IoU": 0.0238,
-        "Dice": 0.0466,
-        "FNR": 0.375
+        "Accuracy": 0.425,
+        "ROC-AUC": 0.375,
+        "Precision": 0.5217,
+        "Recall": 0.5,
+        "F1": 0.5106,
+        "IoU": 0.0456,
+        "Dice": 0.0873,
+        "FNR": 0.5
     },
     "window_metrics": {
         "0": {
-            "label": "T1_Early",
+            "label": "T1_6M_Pre",
             "baseline": {
-                "Accuracy": 0.65,
-                "ROC-AUC": 0.6745,
-                "Precision": 0.7083,
+                "Accuracy": 0.525,
+                "ROC-AUC": 0.4219,
+                "Precision": 0.5714,
+                "Recall": 0.8333,
+                "F1": 0.678,
+                "IoU": 0.0,
+                "Dice": 0.0,
+                "FNR": 0.1667
+            },
+            "proposed": {
+                "Accuracy": 0.4,
+                "ROC-AUC": 0.4271,
+                "Precision": 0.0,
+                "Recall": 0.0,
+                "F1": 0.0,
+                "IoU": 0.0027,
+                "Dice": 0.0053,
+                "FNR": 1.0
+            }
+        },
+        "1": {
+            "label": "T2_3M_Pre",
+            "baseline": {
+                "Accuracy": 0.475,
+                "ROC-AUC": 0.3542,
+                "Precision": 0.5455,
+                "Recall": 0.75,
+                "F1": 0.6316,
+                "IoU": 0.0,
+                "Dice": 0.0,
+                "FNR": 0.25
+            },
+            "proposed": {
+                "Accuracy": 0.425,
+                "ROC-AUC": 0.3568,
+                "Precision": 0.5714,
+                "Recall": 0.1667,
+                "F1": 0.2581,
+                "IoU": 0.0232,
+                "Dice": 0.0454,
+                "FNR": 0.8333
+            }
+        },
+        "2": {
+            "label": "T3_1M_Pre",
+            "baseline": {
+                "Accuracy": 0.475,
+                "ROC-AUC": 0.5833,
+                "Precision": 0.5484,
                 "Recall": 0.7083,
-                "F1": 0.7083,
+                "F1": 0.6182,
                 "IoU": 0.0,
                 "Dice": 0.0,
                 "FNR": 0.2917
             },
             "proposed": {
-                "Accuracy": 0.4,
-                "ROC-AUC": 0.5026,
-                "Precision": 0.5,
-                "Recall": 0.125,
-                "F1": 0.2,
-                "IoU": 0.0,
-                "Dice": 0.0,
-                "FNR": 0.875
+                "Accuracy": 0.575,
+                "ROC-AUC": 0.5964,
+                "Precision": 0.7059,
+                "Recall": 0.5,
+                "F1": 0.5854,
+                "IoU": 0.0395,
+                "Dice": 0.0759,
+                "FNR": 0.5
             }
         },
-        "1": {
-            "label": "T2_Mid",
-            "baseline": {
-                "Accuracy": 0.625,
-                "ROC-AUC": 0.651,
-                "Precision": 0.6364,
-                "Recall": 0.875,
-                "F1": 0.7368,
-                "IoU": 0.0,
-                "Dice": 0.0,
-                "FNR": 0.125
-            },
-            "proposed": {
-                "Accuracy": 0.5,
-                "ROC-AUC": 0.5573,
-                "Precision": 0.6429,
-                "Recall": 0.375,
-                "F1": 0.4737,
-                "IoU": 0.0367,
-                "Dice": 0.0707,
-                "FNR": 0.625
-            }
-        },
-        "2": {
-            "label": "T3_PreEvent",
+        "3": {
+            "label": "T4_1W_Pre",
             "baseline": {
                 "Accuracy": 0.525,
-                "ROC-AUC": 0.5677,
+                "ROC-AUC": 0.4453,
                 "Precision": 0.5758,
                 "Recall": 0.7917,
                 "F1": 0.6667,
@@ -109,129 +133,203 @@
                 "FNR": 0.2083
             },
             "proposed": {
-                "Accuracy": 0.5,
-                "ROC-AUC": 0.4609,
-                "Precision": 0.5769,
-                "Recall": 0.625,
-                "F1": 0.6,
-                "IoU": 0.0205,
-                "Dice": 0.0402,
-                "FNR": 0.375
+                "Accuracy": 0.425,
+                "ROC-AUC": 0.375,
+                "Precision": 0.5217,
+                "Recall": 0.5,
+                "F1": 0.5106,
+                "IoU": 0.0171,
+                "Dice": 0.0336,
+                "FNR": 0.5
             }
         },
-        "3": {
-            "label": "T4_Event",
+        "4": {
+            "label": "T5_PostVerify",
             "baseline": {
-                "Accuracy": 0.625,
-                "ROC-AUC": 0.7031,
-                "Precision": 0.6667,
-                "Recall": 0.75,
-                "F1": 0.7059,
+                "Accuracy": 0.55,
+                "ROC-AUC": 0.474,
+                "Precision": 0.5882,
+                "Recall": 0.8333,
+                "F1": 0.6897,
                 "IoU": 0.0,
                 "Dice": 0.0,
-                "FNR": 0.25
+                "FNR": 0.1667
             },
             "proposed": {
-                "Accuracy": 0.475,
-                "ROC-AUC": 0.4792,
-                "Precision": 0.5556,
-                "Recall": 0.625,
-                "F1": 0.5882,
-                "IoU": 0.0238,
-                "Dice": 0.0466,
-                "FNR": 0.375
+                "Accuracy": 0.375,
+                "ROC-AUC": 0.4531,
+                "Precision": 0.4783,
+                "Recall": 0.4583,
+                "F1": 0.4681,
+                "IoU": 0.0456,
+                "Dice": 0.0873,
+                "FNR": 0.5417
             }
         }
     },
     "india_validation": [
         {
-            "patch_id": "india_joshimath_chamoli_2023.npz",
-            "catchment": "India_Joshimath_Chamoli",
+            "patch_id": "india_kodagu_hattihole_2018.npz",
+            "catchment": "India_Kodagu_WesternGhats",
             "dates": [
-                "2023-02-15",
-                "2023-05-16",
-                "2023-07-20",
-                "2023-10-28"
+                "2018-02-21",
+                "2018-03-23",
+                "2018-06-06",
+                "2018-08-10",
+                "2018-12-18"
             ],
             "rainfall_mm": [
-                123.4,
-                47.4,
-                108.7,
-                25.8
+                10.1,
+                26.3,
+                250.5,
+                217.2,
+                5.8
             ],
-            "predicted_risk_prob": 0.7577,
+            "predicted_risk_prob": 0.9551,
+            "scar_area_ha": 50.35,
+            "has_gt_mask": true,
+            "gt_scar_px": 7139,
+            "iou_vs_gt": 0.2556,
+            "osm_buildings_in_patch": 0,
+            "osm_buildings_impacted": 0,
+            "osm_highways_in_patch": 4,
+            "osm_roads_blocked_km": 0.004
+        },
+        {
+            "patch_id": "india_kodagu_madikeri_2018.npz",
+            "catchment": "India_Kodagu_WesternGhats",
+            "dates": [
+                "2018-02-21",
+                "2018-03-23",
+                "2018-06-06",
+                "2018-08-10",
+                "2018-12-18"
+            ],
+            "rainfall_mm": [
+                10.1,
+                26.3,
+                250.5,
+                217.2,
+                5.8
+            ],
+            "predicted_risk_prob": 0.9522,
+            "scar_area_ha": 65.59,
+            "has_gt_mask": true,
+            "gt_scar_px": 8550,
+            "iou_vs_gt": 0.3747,
+            "osm_buildings_in_patch": 0,
+            "osm_buildings_impacted": 0,
+            "osm_highways_in_patch": 4,
+            "osm_roads_blocked_km": 0.177
+        },
+        {
+            "patch_id": "india_kodagu_makkanduru_2018.npz",
+            "catchment": "India_Kodagu_WesternGhats",
+            "dates": [
+                "2018-02-21",
+                "2018-03-23",
+                "2018-06-06",
+                "2018-08-10",
+                "2018-12-18"
+            ],
+            "rainfall_mm": [
+                10.1,
+                26.3,
+                250.5,
+                217.2,
+                5.8
+            ],
+            "predicted_risk_prob": 0.9497,
+            "scar_area_ha": 59.32,
+            "has_gt_mask": true,
+            "gt_scar_px": 10689,
+            "iou_vs_gt": 0.2801,
+            "osm_buildings_in_patch": 0,
+            "osm_buildings_impacted": 0,
+            "osm_highways_in_patch": 4,
+            "osm_roads_blocked_km": 0.399
+        },
+        {
+            "patch_id": "india_kodagu_stable_south_forest_2018.npz",
+            "catchment": "India_Kodagu_WesternGhats",
+            "dates": [
+                "2018-02-21",
+                "2018-03-23",
+                "2018-07-16",
+                "2018-08-10",
+                "2018-12-18"
+            ],
+            "rainfall_mm": [
+                17.0,
+                43.6,
+                644.0,
+                319.2,
+                12.5
+            ],
+            "predicted_risk_prob": 0.9044,
             "scar_area_ha": 0.0,
-            "osm_buildings_in_patch": 2,
+            "has_gt_mask": true,
+            "gt_scar_px": 0,
+            "iou_vs_gt": 0.0,
+            "osm_buildings_in_patch": 0,
             "osm_buildings_impacted": 0,
-            "osm_highways_in_patch": 37,
+            "osm_highways_in_patch": 1,
             "osm_roads_blocked_km": 0.0
         },
         {
-            "patch_id": "india_rudraprayag_nh107_2023.npz",
-            "catchment": "India_Rudraprayag_NH107",
+            "patch_id": "india_kodagu_stable_southeast_hills_2018.npz",
+            "catchment": "India_Kodagu_WesternGhats",
             "dates": [
-                "2023-03-10",
-                "2023-05-21",
-                "2023-07-20",
-                "2023-10-26"
+                "2018-02-21",
+                "2018-03-23",
+                "2018-07-16",
+                "2018-08-10",
+                "2018-12-18"
             ],
             "rainfall_mm": [
-                6.9,
-                9.9,
-                159.0,
-                11.4
+                5.4,
+                17.1,
+                271.6,
+                105.1,
+                4.5
             ],
-            "predicted_risk_prob": 0.8849,
-            "scar_area_ha": 3.29,
-            "osm_buildings_in_patch": 32,
+            "predicted_risk_prob": 0.9459,
+            "scar_area_ha": 1.55,
+            "has_gt_mask": true,
+            "gt_scar_px": 0,
+            "iou_vs_gt": 0.0,
+            "osm_buildings_in_patch": 0,
             "osm_buildings_impacted": 0,
-            "osm_highways_in_patch": 10,
-            "osm_roads_blocked_km": 0.0
+            "osm_highways_in_patch": 7,
+            "osm_roads_blocked_km": 0.093
         },
         {
-            "patch_id": "india_uttarkashi_bhagirathi_2023.npz",
-            "catchment": "India_Uttarkashi_Bhagirathi",
+            "patch_id": "india_kodagu_stable_west_ridge_2018.npz",
+            "catchment": "India_Kodagu_WesternGhats",
             "dates": [
-                "2023-02-13",
-                "2023-05-21",
-                "2023-07-03",
-                "2023-10-11"
+                "2018-02-21",
+                "2018-03-23",
+                "2018-06-06",
+                "2018-08-10",
+                "2018-12-18"
             ],
             "rainfall_mm": [
-                84.4,
-                9.0,
-                98.9,
-                8.1
+                17.0,
+                43.6,
+                310.2,
+                319.2,
+                12.5
             ],
-            "predicted_risk_prob": 0.5938,
+            "predicted_risk_prob": 0.9316,
             "scar_area_ha": 0.0,
-            "osm_buildings_in_patch": 35,
+            "has_gt_mask": true,
+            "gt_scar_px": 0,
+            "iou_vs_gt": 0.0,
+            "osm_buildings_in_patch": 0,
             "osm_buildings_impacted": 0,
-            "osm_highways_in_patch": 105,
-            "osm_roads_blocked_km": 0.0
-        },
-        {
-            "patch_id": "india_wayanad_meppadi_2024.npz",
-            "catchment": "India_Wayanad_Meppadi",
-            "dates": [
-                "2023-12-27",
-                "2024-03-11",
-                "2024-06-04",
-                "2024-11-06"
-            ],
-            "rainfall_mm": [
-                17.6,
-                2.5,
-                233.1,
-                129.2
-            ],
-            "predicted_risk_prob": 0.992,
-            "scar_area_ha": 137.18,
-            "osm_buildings_in_patch": 66,
-            "osm_buildings_impacted": 5,
-            "osm_highways_in_patch": 9,
+            "osm_highways_in_patch": 0,
             "osm_roads_blocked_km": 0.0
         }
     ],
-    "table_markdown": "| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Improvement (%) |\n| :--- | :---: | :---: | :---: |\n| **Accuracy** | 0.6250 | **0.4750** | -24.0% |\n| **ROC-AUC** | 0.7031 | **0.4792** | -31.8% |\n| **Precision** | 0.6667 | **0.5556** | -16.7% |\n| **Recall** | 0.7500 | **0.6250** | -16.7% |\n| **F1** | 0.7059 | **0.5882** | -16.7% |\n| **IoU** | 0.0000 | **0.0238** | +0.0238 (abs) |\n| **Dice** | 0.0000 | **0.0466** | +0.0466 (abs) |\n| **FNR** | 0.2500 | **0.3750** | +50.0% (Misses) |\n"
+    "table_markdown": "| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Improvement (%) |\n| :--- | :---: | :---: | :---: |\n| **Accuracy** | 0.5250 | **0.4250** | -19.0% |\n| **ROC-AUC** | 0.4453 | **0.3750** | -15.8% |\n| **Precision** | 0.5758 | **0.5217** | -9.4% |\n| **Recall** | 0.7917 | **0.5000** | -36.8% |\n| **F1** | 0.6667 | **0.5106** | -23.4% |\n| **IoU** | 0.0000 | **0.0456** | +0.0456 (abs) |\n| **Dice** | 0.0000 | **0.0873** | +0.0873 (abs) |\n| **FNR** | 0.2083 | **0.5000** | +140.0% (Misses) |\n"
 }

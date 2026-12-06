@@ -1,4 +1,4 @@
-# Final Major Project Presentation & Viva Defense Guide (100% Real-Data Edition)
+# Final Major Project Presentation & Viva Defense Guide (5-Window Dual-Horizon Real-Data Edition)
 
 **Project Title:** Multi-Temporal Landslide Prediction and Segmentation Using Vision Transformers  
 **Project ID:** MP2026CSE85 | **Department:** CSE, Graphic Era Deemed to be University, Dehradun  
@@ -9,38 +9,35 @@
 
 ## 🛡️ 1. Complete Transparency Matrix (Examiner Question-Proof!)
 
-Use this exact breakdown if an examiner asks *"What in your project is real Earth Observation data vs modeled?"*:
-
-1. **Sentinel-1 SAR (`VV` & `VH`)**: **100% REAL** (from `Sen12Landslides` ascending passes + Planetary Computer `sentinel-1-rtc` in India).
-2. **Sentinel-2 Optical (`B02–B12`)**: **100% REAL** across 4 chronological acquisition dates ($T_1 \rightarrow T_2 \rightarrow T_3 \rightarrow T_4$, zero artificial scar tinting).
-3. **DEM Elevation & Slope**: **100% REAL** Copernicus DEM + terrain gradient slope.
-4. **Antecedent Rainfall (mm)**: **100% REAL** 15-day cumulative ERA5 precipitation from Open-Meteo Historical Weather API at exact coordinates & dates.
-5. **Ground Truth Scar Masks**: **100% REAL** geologist inventory polygons from `Sen12Landslides` (NEVER touched when building input features $\rightarrow$ **Zero Label Leakage**).
-6. **Roads & Building Footprints (Tab 3)**: **100% REAL** OpenStreetMap geometries fetched via OSM Map API v0.6 / Overpass for each patch's WGS84 bounding box.
-7. **Benchmark Metrics & Ablations (Tab 4)**: **100% REAL** outputs computed directly from PyTorch weights (`proposed_best.pth` and `baseline_best.pth`).
-8. **Only Modeled Formula in the Entire System:**
-   - **Tab 3 Economic Valuation (`₹ Crores`):** Multiplies genuine intersected OSM counts/km by NDMA / CPWD unit replacement rates (`₹0.35 Cr / building`, `₹1.85 Cr / road km`, `₹0.10 Cr / ha farmland`).
-   - **Indian Test Sites (`test_india`):** Since Uttarakhand/Wayanad lack pre-annotated public GIS segmentation shapefiles, Tab 1 shows **NDVI** alongside the live predicted mask for qualitative & hydrological verification rather than faking a ground truth polygon.
+1. **Dual-Horizon Temporal Separation (`100% Zero Leakage`):**
+   - **Prediction (`T-6M → T-3M → T-1M → T-1W`, Windows `0..3`):** All 4 windows are acquired **strictly before** the event date (`40/40 Chimanimani`, `40/40 Hiroshima`, `40/40 Italy`, `3/3 Kodagu` GT). Risk probabilities come exclusively from pre-event passes.
+   - **Segmentation (`Pre-Event Watch` on `T1..T4` + `T5 Post-Event Verification`):** Evaluates `[T-6M, T-3M, T-1W, Post-Event]` at `T5` to compute exact pixel **IoU vs Ground Truth** and intersect predicted scars with real **OpenStreetMap** buildings & roads.
+2. **Real Multi-Sensor Inputs:** Sentinel-1 RTC/GRD (`VV`, `VH`), Sentinel-2 L2A (`B02–B12`), Copernicus DEM & terrain slope, Open-Meteo historical ERA5 15-day rainfall, and live OSM API v0.6 / Overpass vectors.
+3. **India Ground-Truth Validation:** 3 Kodagu 2018 disaster tiles paired with published shapefile polygons (`Landslide_polygons.shp`, 217 polygons) + 3 verified 0-slide mountain controls in the same district.
+4. **Scope Discipline:** Downstream socio-economic loss valuation (`₹ Crores`) and casualty/population projections belong to the final deployment phase and are cleanly excluded from this technical remote-sensing system.
 
 ---
 
-## 🎯 2. How to Explain Hold-Out vs In-Domain Metrics to Teachers
+## 🎯 2. Key Verified Numbers for Viva Defense
 
-* **On Training Catchments (`Chimanimani`, `Hiroshima`, `Italy` — 210 patches):**  
-  Our **ImageNet-1K Pretrained Swin-Tiny** + Temporal Attention model achieves **90.48% Classification Accuracy**, **0.9717 ROC-AUC**, **0.9180 F1-Score**, and **0.3535 Segmentation IoU** (`Dice = 0.5223`, hitting `0.568` IoU on `chimanimani_1129`, `0.519` on `italy_5365`, and `0.305` on `chimanimani_1005`, whereas Baseline U-Net collapsed completely with **`0.0000` IoU**).
-* **On Strict Unseen Hold-Out (`Kyrgyzstan Tian Shan Belt` — 40 patches, 100% absent from training):**  
-  Hold-Out segmentation IoU jumped **nearly 4×** to **`0.0238`** (`Dice = 0.0466`) vs Baseline **`0.0000`**, and ablations are **100% monotonic on Segmentation IoU**: removing Sentinel-1 SAR drops IoU **-18.5%** (`0.0238 → 0.0194`) and removing multi-temporal progression collapses IoU **-100%** to **`0.0000`** (`Recall = 12.5%`, `FNR = 87.5%`).
-* **On Real Indian Case Studies (Zero Leakage):**  
-  When run live on **Wayanad / Meppadi (July 30, 2024 Kerala Disaster)**, our model outputs **`99.2%` landslide risk** with **`137.18 ha` predicted instability** intersecting **`5/66` real OpenStreetMap buildings** (`233.1 mm` real 15-day rainfall), while identifying `Rudraprayag NH-107 (88.5%, 3.29 ha)` and keeping `Joshimath (75.8%, 0.0 ha)` & `Uttarkashi (59.4%, 0.0 ha)` at 0 ha!
+* **Training Catchments (`252` Patches — Chimanimani, Hiroshima, Italy, China):**
+  - Proposed **Swin-Tiny + Temp Attn** reaches **80.56% Pure Pre-Event Accuracy (`T-1W`)**, **0.8811 ROC-AUC**, **0.8393 F1**, **11.72% FNR**, and **0.2835 Post-Event Seg IoU** (`Dice = 0.4418`), whereas Baseline 3D-CNN / U-Net gets **`0.0000` Seg IoU**.
+* **Unseen Cross-Biome Hold-Out (`40` Patches — Kyrgyzstan Tian Shan Belt):**
+  - **Segmentation IoU (`T5`) = `0.0456`** (`Dice = 0.0873`) vs Baseline **`0.0000`**.
+  - **Ablation Proof:** Removing Sentinel-1 SAR lowers IoU (`0.0456 → 0.0438`) and Recall (`50.0% → 41.7%`); removing multi-temporal change (`Static T1`) drops IoU **-94%** to **`0.0027`** (`Recall = 0.0%`).
+  - **Honest Cross-Biome Analysis:** Pre-event `T-1W` classification transfers at `42.5%` Acc (`T-1M` reaches `57.5%` Acc / `0.5964` AUC) due to climatic inversion between monsoon training regions and semi-arid snowmelt Kyrgyzstan (`ERA5 Rain AUC = 0.281`).
+* **Indian Kodagu 2018 Storm Validation (`6` Patches):**
+  - Disasters: `Madikeri` achieves **`0.3747` IoU vs GT** (Pre-Event Trajectory **`31.3% → 48.6% → 65.1% → 95.2%`**); `Makkanduru` **`0.2801` IoU** (`95.0%`); `Hattihole` **`0.2556` IoU** (`95.5%`).
+  - Verified 0-Slide Controls: `West Ridge` **`0.00 ha`**, `South Forest` **`0.00 ha`**, `Southeast Hills` **`1.55 ha`**.
 
 ---
 
-## 💻 3. Live Demo Run Commands
+## 💻 3. Live Demo Commands
 
 ```bash
 cd ~/Desktop/landslide-vision-transformer
 ./dashboard/run_dashboard.sh
 ```
 Open `http://localhost:8501`:
-1. Select **Catchment A/B/C/D** (`Sen12Landslides`) to show real Sentinel-1 + Sentinel-2 + Ground Truth vs Predicted Mask + Real OSM overlay.
-2. Switch to **`🇮🇳 India Study 4: Wayanad / Meppadi (Kerala 2024)`** or **`India Study 1: Rudraprayag / NH-107 (Uttarakhand)`** to demonstrate real Indian multi-temporal inference (`2023–2024` dates + real ERA5 rainfall + real OpenStreetMap roads & buildings)!
+1. Keep **Catchment A (`Chimanimani`)** or **Catchment D (`Kyrgyzstan Hold-Out`)** and slide `T1 (T-6M)` → `T4 (T-1W)` → `T5 (Post)` to show **Pure Pre-Event Forecast** vs **Post-Event Verification IoU**.
+2. Switch to **`🇮🇳 India GT Study: Kodagu Storm (Karnataka 2018) [With Ground Truth]`** (`india_kodagu_madikeri_2018.npz` vs `india_kodagu_stable_west_ridge_2018.npz`) to show real Western Ghats GT polygon comparison and OSM road overlap!

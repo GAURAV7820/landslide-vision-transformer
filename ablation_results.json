@@ -1,46 +1,46 @@
 [
     {
         "configuration": "1. Full Proposed Network (Swin ViT + Temp Attn + Sentinel-1 SAR + Sentinel-2 + DEM + ERA5)",
-        "accuracy": 0.475,
-        "roc_auc": 0.4792,
-        "precision": 0.5556,
-        "recall": 0.625,
-        "f1_score": 0.5882,
-        "iou": 0.0238,
-        "fnr": 0.375,
-        "finding": "Full 11-channel multi-temporal model achieves IoU 0.0238, Accuracy 47.5%, and FNR 37.5%."
+        "accuracy": 0.425,
+        "roc_auc": 0.375,
+        "precision": 0.5217,
+        "recall": 0.5,
+        "f1_score": 0.5106,
+        "iou": 0.0456,
+        "fnr": 0.5,
+        "finding": "Full 11-channel multi-temporal model achieves IoU 0.0456, Accuracy 42.5%, and FNR 50.0%."
     },
     {
         "configuration": "2. Ablation A: Without Sentinel-1 SAR (Optical + DEM + ERA5 Only)",
-        "accuracy": 0.525,
-        "roc_auc": 0.4557,
-        "precision": 0.5862,
-        "recall": 0.7083,
-        "f1_score": 0.6415,
-        "iou": 0.0194,
-        "fnr": 0.2917,
-        "finding": "Removing Sentinel-1 VV/VH backscatter shifts Hold-Out IoU to 0.0194 and FNR to 29.2%."
+        "accuracy": 0.475,
+        "roc_auc": 0.4427,
+        "precision": 0.5882,
+        "recall": 0.4167,
+        "f1_score": 0.4878,
+        "iou": 0.0438,
+        "fnr": 0.5833,
+        "finding": "Removing Sentinel-1 VV/VH backscatter shifts Hold-Out IoU to 0.0438 and FNR to 58.3%."
     },
     {
         "configuration": "3. Ablation B: Without Temporal Change (Static Early Observation T1 Repeated)",
         "accuracy": 0.4,
-        "roc_auc": 0.5026,
-        "precision": 0.5,
-        "recall": 0.125,
-        "f1_score": 0.2,
-        "iou": 0.0,
-        "fnr": 0.875,
-        "finding": "Removing pre-event-to-trigger temporal progression drops Hold-Out IoU to 0.0000 and Recall to 12.5%."
+        "roc_auc": 0.4271,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1_score": 0.0,
+        "iou": 0.0027,
+        "fnr": 1.0,
+        "finding": "Removing pre-event-to-trigger temporal progression drops Hold-Out IoU to 0.0027 and Recall to 0.0%."
     },
     {
         "configuration": "4. Baseline Reference: Multi-Temporal 3D-CNN / U-Net",
-        "accuracy": 0.625,
-        "roc_auc": 0.7031,
-        "precision": 0.6667,
-        "recall": 0.75,
-        "f1_score": 0.7059,
+        "accuracy": 0.525,
+        "roc_auc": 0.4453,
+        "precision": 0.5758,
+        "recall": 0.7917,
+        "f1_score": 0.6667,
         "iou": 0.0,
-        "fnr": 0.25,
-        "finding": "Convolutional U-Net baseline achieves IoU 0.0000 and Accuracy 62.5% on unseen Catchment D."
+        "fnr": 0.2083,
+        "finding": "Convolutional U-Net baseline achieves IoU 0.0000 and Accuracy 52.5% on unseen Catchment D."
     }
 ]

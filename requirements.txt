@@ -17,5 +17,7 @@ scipy>=1.11.0
 matplotlib>=3.8.0
 pillow>=10.0.0
 
-# Interactive Web GIS Dashboard
+# Interactive Web GIS Dashboard & Utilities
 streamlit>=1.30.0
+altair>=5.0.0
+certifi>=2024.0.0

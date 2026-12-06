@@ -1,5 +1,5 @@
 # Multi-Temporal Landslide Prediction and Segmentation Using Vision Transformers
-## Comprehensive Project Completion Report & Viva Dossier (100% Real-Data Edition)
+## Comprehensive Project Completion Report & Viva Dossier (5-Window Dual-Horizon Real-Data Edition)
 
 **Academic Institution:** Department of Computer Science & Engineering, Graphic Era Deemed to be University, Dehradun  
 **Project Team ID:** MP2026CSE85  
@@ -7,46 +7,47 @@
 **Academic Session:** 2026 – 2027 | B.Tech CSE  
 
 ### Project Investigators & Role Distribution:
-1. **Gaurav Singh (Enrollment: 2023359)**: *Lead, Real Multi-Sensor Data Ingestion (`Sen12Landslides`, Planetary Computer STAC, Open-Meteo ERA5) & Zero-Leakage Preprocessing*
-2. **Sujal Verma (Enrollment: 2023658)**: *Lead, Deep Learning Architectures (Hierarchical Swin ViT with 256×256 Stem, Temporal Delta Encoding, & Rebalanced Compound Loss)*
-3. **Ayush Gupta (Enrollment: 2023302)**: *Lead, Q-K-V Temporal Attention Fusion, Real OpenStreetMap GIS Exposure Engine & Interactive Streamlit Web GIS Dashboard*
+1. **Gaurav Singh (Enrollment: 2023359)**: *Lead, Real Multi-Sensor Data Ingestion (`Sen12Landslides`, Planetary Computer STAC, Open-Meteo ERA5) & Dual-Horizon Zero-Leakage Preprocessing*
+2. **Sujal Verma (Enrollment: 2023658)**: *Lead, Deep Learning Architectures (Pretrained Swin-T ViT, Residual Physics Pyramid, & Hard-FP Compound Loss)*
+3. **Ayush Gupta (Enrollment: 2023302)**: *Lead, Q-K-V Temporal Attention Fusion, Real OpenStreetMap Spatial Intersection Engine & Interactive Streamlit Web GIS Dashboard*
 
 ---
 
-## 1. Executive Summary & Integrity Guarantee
-All prior synthetic shortcuts (label-conditioned NIR/rainfall hints, slope-synthesized SAR proxies, sinusoidal OSM roads, and preset evaluation dictionaries) have been **completely eliminated**:
-1. **100% Real Multi-Temporal Imagery (`Sen12Landslides`, Nature Scientific Data 2025):** Real Sentinel-1 C-band SAR (VV & VH dB) + Real Sentinel-2 L2A (B02–B12) + Real Copernicus DEM & Terrain Slope + Real Pre-Event to Trigger Acquisition Dates across 210 training patches (`Chimanimani`, `Hiroshima`, `Italy`) and 40 unseen geographic hold-out patches (`Kyrgyzstan Tian Shan`).
-2. **100% Real Historical Precipitation (`Open-Meteo ERA5 Reanalysis`):** Real 15-day cumulative rainfall (mm) queried per patch exact WGS84 coordinates and acquisition dates.
-3. **100% Real OpenStreetMap Infrastructure (`OSM Map API v0.6 / Overpass`):** Real highway polylines and building footprints projected onto the $256 \times 256$ raster grid and intersected spatially with model predictions.
-4. **100% Real Cross-Regional Indian Mountain Validation (`Microsoft Planetary Computer`):** Live multi-temporal stacks acquired over **Rudraprayag NH-107**, **Joshimath NH-7**, **Uttarkashi NH-34** (Uttarakhand Himalayas), and **Wayanad / Meppadi** (Kerala Western Ghats, July 30, 2024 disaster).
-5. **Note on What Remains Modeled:** In Tab 3, replacement cost estimates (₹ Crores) multiply genuinely intersected real OSM building counts, blocked road km, and mapped farmland ha by standard **NDMA / CPWD unit replacement rates** (Verma & Sharma, 2023). Every pixel, radar reading, rain value, road, building, and metric score is real.
+## 1. Executive Summary & Dual-Horizon Design
+All synthetic shortcuts and socio-economic over-extensions (synthetic SAR/OSM, monetary ₹ Crore valuation, and population/casualty modeling) are excluded so the system remains a strictly verifiable remote-sensing & GIS engineering pipeline:
+
+1. **100% Real 5-Window Multi-Temporal Stacks (`11 × 5 × 256 × 256` across `298` Patches):**
+   - **Pre-Event Horizon (`T-6M → T-3M → T-1M → T-1W`, Windows `0..3`):** All acquisitions strictly precede `event_date` (`40/40 Chimanimani`, `40/40 Hiroshima`, `40/40 Italy`, `3/3 Kodagu`; raw archive availability `18/25 China` S2 [`25/25 S1`], `11/24 Kyrgyzstan` S2 [`23/24 S1`]). Risk Prediction consumes **only** these 4 pre-event frames.
+   - **Post-Event Verification (`T5`, Window `4`):** Segmentation uses `[0, 1, 3, 4]` (`[T-6M, T-3M, T-1W, Post-Event]`) to delineate physical failure scars (`IoU vs GT`) while generating early-warning watch masks (`0.25–0.49` Amber) across `T1..T4`.
+2. **100% Real OpenStreetMap Spatial Overlay (`OSM API v0.6 / Overpass`):** Computes exact geometric intersections between predicted hazard masks and mapped OpenStreetMap building footprints & road networks (`roads_blocked_km`, `buildings_impacted`). *(Monetary valuation & casualty estimation are deferred to the final deployment phase.)*
+3. **100% Real Indian Ground-Truth Benchmark (`test_india/India_Kodagu_WesternGhats`):** Verified against `Landslide_polygons.shp` (`217` polygons from the August 16, 2018 Kodagu disaster) across 3 disaster patches and 3 verified 0-slide mountain controls.
 
 ---
 
-## 2. Empirical Results Summary (Live Outputs from Trained Checkpoints)
+## 2. Empirical Results Summary (Live Outputs from `evaluation_results.json` & `ablation_results.json`)
 
-### 2.1 Training Convergence (`train`: 210 Patches across Catchments A, B, C)
-* **Proposed Pretrained Swin-Tiny + Temporal Attention:** **Classification Accuracy = `90.48%`**, **ROC-AUC = `0.9717`**, **F1-Score = `0.9180`**, **Segmentation IoU = `0.3535`**, **Dice = `0.5223`**.
-* **Baseline 3D-CNN / Multi-Temporal U-Net:** **Classification Accuracy = `90.95%`**, **ROC-AUC = `0.9728`**, **F1-Score = `0.9148`**, **Segmentation IoU = `0.0000`** *(collapsed segmentation head under balanced Tversky + Focal Loss)*.
+### 2.1 Training Convergence (`train`: `252` Patches across Catchments A, B, C, E)
+* **Proposed Pretrained Swin-Tiny + Temporal Attention:** **Pure Pre-Event (`T-1W`) Accuracy = `80.56%`**, **`ROC-AUC = 0.8811`**, **F1-Score = `0.8393`**, **FNR = `11.72%`** | **Post-Event Seg IoU (`T5`) = `0.2835`**, **Dice = `0.4418`**.
+* **Baseline 3D-CNN / Multi-Temporal U-Net:** Pre-Event Accuracy = `82.94%`, `ROC-AUC = 0.9243`, FNR = `19.31%` | **Seg IoU = `0.0000`** *(collapsed segmentation head)*.
 
-### 2.2 Strict Cross-Biome Geographic Hold-Out (`test_holdout`: 40 Unseen Patches in Kyrgyzstan)
-| Metric | Baseline (3D-CNN / U-Net) | Proposed (Pretrained Swin-T + Temp Attn) | Empirical Delta |
-| :--- | :---: | :---: | :---: |
-| **Segmentation IoU** | 0.0000 | **0.0238** | **+0.0238 (abs)** |
-| **Segmentation Dice** | 0.0000 | **0.0466** | **+0.0466 (abs)** |
-| **Accuracy / Precision / Recall / F1** | 0.6250 / 0.6667 / 0.7500 / 0.7059 | 0.4750 / 0.5556 / 0.6250 / 0.5882 | Zero-shot cross-biome trade-off |
+### 2.2 Strict Cross-Biome Geographic Hold-Out (`test_holdout`: `40` Unseen Patches in Kyrgyzstan)
+| Metric | Baseline (3D-CNN / U-Net) | Proposed (Pretrained Swin-T + Temp Attn) | Empirical Observation |
+| :--- | :---: | :---: | :--- |
+| **Post-Event Seg IoU (`T5`)** | 0.0000 | **0.0456** | **+0.0456 (abs)** over collapsed baseline |
+| **Post-Event Seg Dice (`T5`)** | 0.0000 | **0.0873** | **+0.0873 (abs)** |
+| **Pre-Event Cls (`T-1W`)** | Acc `52.50%` / AUC `0.4453` | Acc `42.50%` / AUC `0.3750` | `T-1M` (`T3`) achieves **`57.50%` Acc / `0.5964` AUC**; climate domain shift (`Kyrgyzstan` rain AUC = `0.281`) limits zero-shot pre-event precipitation transfer |
 
 ### 2.3 Empirical Ablation Verification (`scripts/run_ablations.py` on Catchment D)
-1. **Full Proposed Network (Pretrained Swin-T + Temp Attn + SAR + S2 + DEM + ERA5):** Hold-Out IoU = **`0.0238`**, Recall = **`62.5%`**, Accuracy = **`47.5%`**.
-2. **Without Sentinel-1 SAR (`VV/VH` Zeroed):** Hold-Out IoU drops **-18.5%** to **`0.0194`**, ROC-AUC drops to **`0.4557`**.
-3. **Without Multi-Temporal Progression (`T1` Repeated Static Only):** Hold-Out IoU drops **-100%** to **`0.0000`**, Recall drops to **`12.5%`**, and FNR worsens to **`87.5%`**.
-4. **Baseline 3D-CNN / U-Net:** Hold-Out IoU = **`0.0000`**, Accuracy = **`62.5%`** *(collapsed segmentation head)*.
+1. **Full Proposed Network (Swin-T + Temp Attn + SAR + S2 + DEM + ERA5):** Hold-Out Seg IoU = **`0.0456`**, Recall = **`50.0%`**, Accuracy = **`42.5%`**.
+2. **Ablation A — Without Sentinel-1 SAR (`VV/VH` Zeroed):** Hold-Out Seg IoU drops to **`0.0438`**, Recall drops to **`41.7%`** (`FNR` worsens `50.0% → 58.3%`).
+3. **Ablation B — Static Early Observation (`T1` Repeated Only):** Hold-Out Seg IoU collapses **-94%** to **`0.0027`**, Recall drops to **`0.0%`** (`FNR = 100%`).
+4. **Baseline 3D-CNN / U-Net:** Hold-Out Seg IoU = **`0.0000`**, Accuracy = **`52.5%`**.
 
-### 2.4 Real Indian Case Studies Verification (`test_india`)
-* **Wayanad / Meppadi (Kerala, July 30, 2024 Event):** Risk Probability **`99.2%`**, Predicted Scar **`137.18 ha`**, **`5/66` real OSM buildings impacted**, Peak 15d Rain `233.1 mm` (9 real OSM roads in tile).
-* **Rudraprayag / NH-107 (Uttarakhand):** Risk Probability **`88.5%`**, Predicted Hazard **`3.29 ha`**, Peak 15d Rain `159.0 mm` (10 real OSM roads, 32 real buildings in tile).
-* **Joshimath / NH-7 (Uttarakhand):** Risk Probability **`75.8%`**, Peak 15d Rain `123.4 mm` (37 real OSM roads, 2 real buildings in tile).
-* **Uttarkashi / NH-34 (Uttarakhand):** Risk Probability **`59.4%`**, Peak 15d Rain `98.9 mm` (105 real OSM roads, 35 real buildings in tile).
+### 2.4 Real Indian Kodagu 2018 Case Studies Verification (`test_india`)
+* **Madikeri (`8550` GT px):** Pre-Event Risk **`95.2%`** (`31.3% → 48.6% → 65.1% → 95.2%`), Post-Verify **IoU vs GT = `0.3747`**, Scar **`65.59 ha`**, `0.177 km` OSM roads intersected.
+* **Makkanduru (`10689` GT px):** Pre-Event Risk **`95.0%`**, Post-Verify **IoU vs GT = `0.2801`**, Scar **`59.32 ha`**, `0.399 km` OSM roads intersected.
+* **Hattihole (`7139` GT px):** Pre-Event Risk **`95.5%`**, Post-Verify **IoU vs GT = `0.2556`**, Scar **`50.35 ha`**, `0.004 km` OSM roads intersected.
+* **Confirmed 0-Slide Mountain Controls:** Post-Verify Scar = **`0.00 ha`** (`West Ridge`), **`0.00 ha`** (`South Forest`), **`1.55 ha`** (`Southeast Hills`).
 
 ---
 
@@ -55,4 +56,3 @@ All prior synthetic shortcuts (label-conditioned NIR/rainfall hints, slope-synth
 * **[2] Höhn, P., et al. (2025).** *"Sen12Landslides: A Spatio-Temporal Dataset for Satellite-Based Landslide Detection."* *Nature Scientific Data*, 2025.
 * **[3] Liu, Z., et al. (2021).** *"Swin Transformer: Hierarchical Vision Transformer using Shifted Windows."* *ICCV 2021*, pp. 10012–10022.
 * **[4] Lin, T. Y., et al. (2017).** *"Focal Loss for Dense Object Detection."* *ICCV 2017*, pp. 2980–2988.
-* **[5] Verma, D. K., & Sharma, P. (2023).** *"Automated GIS exposure mapping and economic damage estimation using high-resolution segmentation masks."* *Int. J. Applied Earth Observation and Geoinformation*, Vol. 112.

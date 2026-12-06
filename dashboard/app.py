@@ -4,16 +4,18 @@ Multi-Temporal Landslide Prediction & Segmentation Using Vision Transformers
 
 100% Genuine Data & Inference Pipeline (Zero Label Leakage, Zero Hardcoded Metrics):
 - Global Training & Hold-Out Validation: Sen12Landslides (Nature Scientific Data 2025)
-  with real multi-temporal Sentinel-1 SAR (VV/VH), Sentinel-2 (B02-B12), Copernicus DEM,
+  with real 5-window multi-temporal Sentinel-1 SAR (VV/VH), Sentinel-2 (B02-B12), Copernicus DEM,
   Open-Meteo Historical ERA5 Rainfall, and real OpenStreetMap (OSM) Overpass vectors.
-- Cross-Regional Indian Mountain Validation: Real 4-window Sentinel-1/2 + ERA5 + OSM stacks
-  over Uttarakhand (Rudraprayag NH-107, Joshimath NH-7, Uttarkashi NH-34) & Kerala (Wayanad).
+- Cross-Regional Indian Mountain Validation: Real 5-window Sentinel-1/2 + ERA5 + OSM stacks
+  paired with published 2018 Kodagu storm polygons (Karnataka Western Ghats, India).
 """
 import glob
 import json
 import os
 import sys
 import numpy as np
+import pandas as pd
+import altair as alt
 import streamlit as st
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
@@ -23,6 +25,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from src.data_pipeline.preprocessing import (
     compute_ndvi, compute_ndwi, compute_temporal_deltas, compute_twi, standardize_physical_tensor
 )
+from src.data_pipeline.dataset import split_dual_horizon
 from src.utils.osm_exposure import compute_osm_exposure
 
 
@@ -31,11 +34,148 @@ def _render_fig(fig):
     st.pyplot(fig)
     plt.close(fig)
 
+
+def _pass_sensor_df(tensor, s2_dates, s1_dates, window_roles, time_idx):
+    """Builds a per-pass physical sensor summary DataFrame for interactive Altair charts."""
+    n_steps = min(len(s2_dates), int(tensor.shape[1]))
+    short_names = ["T-6M", "T-3M", "T-1M", "T-1W", "Post"]
+    rows = []
+    for i in range(n_steps):
+        ndvi_i = compute_ndvi(tensor[5, i], tensor[4, i])
+        tag = short_names[i] if n_steps >= 5 and i < len(short_names) else f"T{i+1}"
+        rows.append({
+            "Pass": f"{tag} ({s2_dates[i][5:]})",
+            "PassShort": tag,
+            "Order": i,
+            "Date": s2_dates[i],
+            "SarDate": s1_dates[i],
+            "Role": window_roles[i],
+            "RainMm": round(float(np.mean(tensor[9, i])), 1),
+            "SarVv": round(float(np.mean(tensor[0, i])), 2),
+            "NdviMean": round(float(np.mean(ndvi_i)), 3),
+            "SlopeMean": round(float(np.mean(tensor[8, i])), 1),
+            "Active": i == time_idx,
+        })
+    return pd.DataFrame(rows)
+
+
+def _build_attention_chart(attn_weights, sensor_df, is_proposed, time_idx=3):
+    """Builds a clean academic interactive Altair bar chart for temporal attention weights."""
+    if len(sensor_df) >= 5:
+        idxs = [0, 1, 3, 4] if time_idx >= 4 else [0, 1, 2, 3]
+        df = sensor_df.iloc[idxs].copy()
+    else:
+        df = sensor_df.copy()
+    df["WeightPct"] = [round(float(w) * 100.0, 1) for w in attn_weights]
+    df["WeightLabel"] = [f"{round(float(w) * 100.0, 1):.1f}%" for w in attn_weights]
+    pass_order = list(df["PassShort"])
+    y_max = max(float(df["WeightPct"].max()) * 1.25, 40.0)
+    bar_color = "#1f77b4" if is_proposed else "#7f8c8d"
+    tooltips = [
+        alt.Tooltip("PassShort:N", title="Pass"),
+        alt.Tooltip("Date:N", title="Date"),
+        alt.Tooltip("WeightPct:Q", title="Weight (%)", format=".1f"),
+        alt.Tooltip("RainMm:Q", title="Rain (mm)", format=".1f"),
+    ]
+    x_enc = alt.X("PassShort:N", sort=pass_order, title="Satellite Pass", axis=alt.Axis(labelAngle=0))
+    y_enc = alt.Y(
+        "WeightPct:Q",
+        scale=alt.Scale(domain=[0, y_max]),
+        title="Attention Weight (%)",
+        axis=alt.Axis(grid=True, gridDash=[2, 2], gridOpacity=0.35),
+    )
+
+    bars = alt.Chart(df).mark_bar(size=38, color=bar_color).encode(
+        x=x_enc,
+        y=y_enc,
+        opacity=alt.condition(alt.datum.Active, alt.value(1.0), alt.value(0.82)),
+        tooltip=tooltips,
+    )
+    labels = alt.Chart(df).mark_text(dy=-8, fontSize=11, color="#cbd5e1").encode(
+        x=x_enc, y=y_enc, text="WeightLabel:N"
+    )
+    return (bars + labels).properties(height=210).configure_view(stroke="#475569", strokeWidth=0.6)
+
+
+def _build_sensor_trend_chart(sensor_df, field, title, color_hex, as_bar=False):
+    """Builds an interactive single-sensor Altair trajectory chart across satellite passes."""
+    pass_order = list(sensor_df["PassShort"])
+    tooltips = [
+        alt.Tooltip("Role:N", title="Observation"),
+        alt.Tooltip("Date:N", title="Optical Date"),
+        alt.Tooltip("SarDate:N", title="SAR Pass"),
+        alt.Tooltip("RainMm:Q", title="15d ERA5 Rain (mm)", format=".1f"),
+        alt.Tooltip("SarVv:Q", title="Mean SAR VV (dB)", format=".2f"),
+        alt.Tooltip("NdviMean:Q", title="Mean NDVI", format=".3f"),
+    ]
+    x_enc = alt.X("PassShort:N", sort=pass_order, title=None, axis=alt.Axis(labelAngle=0))
+    y_enc = alt.Y(f"{field}:Q", title=title, scale=alt.Scale(zero=as_bar))
+    if as_bar:
+        base = alt.Chart(sensor_df).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(
+            x=x_enc, y=y_enc,
+            color=alt.condition(alt.datum.Active, alt.value("#ffd166"), alt.value(color_hex)),
+            tooltip=tooltips,
+        )
+        txt = alt.Chart(sensor_df).mark_text(dy=-7, fontSize=10, color="#e2e8f0").encode(
+            x=x_enc, y=y_enc, text=alt.Text(f"{field}:Q", format=".1f")
+        )
+        return (base + txt).properties(height=210, title=title).configure_view(strokeWidth=0)
+    line = alt.Chart(sensor_df).mark_line(color=color_hex, strokeWidth=2.5).encode(x=x_enc, y=y_enc)
+    pts = alt.Chart(sensor_df).mark_point(filled=True, opacity=1.0, stroke="#111827", strokeWidth=1.5).encode(
+        x=x_enc, y=y_enc,
+        size=alt.condition(alt.datum.Active, alt.value(180), alt.value(80)),
+        color=alt.condition(alt.datum.Active, alt.value("#ffd166"), alt.value(color_hex)),
+        tooltip=tooltips,
+    )
+    return (line + pts).properties(height=210, title=title).configure_view(strokeWidth=0)
+
+
+def _build_holdout_chart(b_m, p_m):
+    """Builds an interactive Altair grouped bar chart for Hold-Out Baseline vs Proposed metrics."""
+    metric_specs = [
+        ("Accuracy", "Accuracy", "Higher is better"),
+        ("ROC-AUC", "ROC-AUC", "Ranking separation"),
+        ("F1", "F1 Score", "Precision-Recall balance"),
+        ("IoU", "Seg IoU", "Pixel scar overlap"),
+        ("FNR", "FNR (Missed)", "Lower is better"),
+    ]
+    rows = []
+    for key, label, desc in metric_specs:
+        rows.append({"Metric": label, "Model": "Baseline (3D-CNN)", "ScorePct": round(float(b_m[key]) * 100.0, 2), "Note": desc})
+        rows.append({"Metric": label, "Model": "Proposed (Swin ViT)", "ScorePct": round(float(p_m[key]) * 100.0, 2), "Note": desc})
+    df = pd.DataFrame(rows)
+    order = [m[1] for m in metric_specs]
+    return alt.Chart(df).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(
+        x=alt.X("Metric:N", sort=order, title=None, axis=alt.Axis(labelAngle=-15)),
+        xOffset=alt.XOffset("Model:N"),
+        y=alt.Y("ScorePct:Q", scale=alt.Scale(domain=[0, 105]), title="Percentage (%)"),
+        color=alt.Color(
+            "Model:N",
+            scale=alt.Scale(domain=["Baseline (3D-CNN)", "Proposed (Swin ViT)"], range=["#94a3b8", "#22c55e"]),
+            legend=alt.Legend(orient="top", title=None),
+        ),
+        tooltip=[
+            alt.Tooltip("Metric:N", title="Metric"),
+            alt.Tooltip("Model:N", title="Model"),
+            alt.Tooltip("ScorePct:Q", title="Score (%)", format=".2f"),
+            alt.Tooltip("Note:N", title="Interpretation"),
+        ],
+    ).properties(height=290).configure_view(strokeWidth=0)
+
 st.set_page_config(
     page_title="LandslideVision - Multi-Temporal AI Early Warning",
     page_icon="🛰️",
     layout="wide",
     initial_sidebar_state="expanded",
+)
+st.markdown(
+    """
+    <style>
+        .block-container { padding-top: 1.5rem; padding-left: 1.5rem; padding-right: 1.5rem; }
+        [data-testid="stMetricValue"] { font-size: 1.55rem !important; line-height: 1.2 !important; }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
 st.title("🛰️ LandslideVision: Multi-Temporal Landslide Prediction & Segmentation")
@@ -81,6 +221,15 @@ CATCHMENT_DISPLAY_MAP = {
         "mission": "ESA Sentinel-1 SAR + Sentinel-2 L2A + Copernicus DEM",
         "benchmark": "Sen12Landslides (Nature Scientific Data 2025) + ERA5 + OSM",
     },
+    "Catchment_E": {
+        "split": "train",
+        "folder": "Catchment_E_China",
+        "label": "Catchment E: Hengduan / Plateau Mountains (China) [Train]",
+        "region_name": "Western China Alpine Highlands",
+        "trigger": "Tectonic Slope Failure & Monsoon/Melt Trigger",
+        "mission": "ESA Sentinel-1 SAR + Sentinel-2 L2A + Copernicus DEM",
+        "benchmark": "Sen12Landslides (Nature Scientific Data 2025) + ERA5 + OSM",
+    },
     "Catchment_D": {
         "split": "test_holdout",
         "folder": "Catchment_D_Kyrgyzstan",
@@ -90,41 +239,14 @@ CATCHMENT_DISPLAY_MAP = {
         "mission": "ESA Sentinel-1 SAR + Sentinel-2 L2A + Copernicus DEM",
         "benchmark": "Sen12Landslides Hold-Out Split + ERA5 + OSM",
     },
-    "India_Rudraprayag": {
+    "India_Kodagu": {
         "split": "test_india",
-        "folder": "India_Rudraprayag_NH107",
-        "label": "🇮🇳 India Study 1: Rudraprayag / NH-107 (Uttarakhand)",
-        "region_name": "Rudraprayag / Mandakini Corridor, Uttarakhand (India)",
-        "trigger": "Himalayan Monsoon Trigger (2023)",
+        "folder": "India_Kodagu_WesternGhats",
+        "label": "🇮🇳 India GT Study: Kodagu Storm (Karnataka 2018) [With Ground Truth]",
+        "region_name": "Madikeri / Makkanduru, Kodagu, Karnataka (India)",
+        "trigger": "Extreme August 2018 Western Ghats Monsoon Disaster",
         "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
-        "benchmark": "Real Indian Himalayan Cross-Regional Validation + ERA5 + OSM",
-    },
-    "India_Joshimath": {
-        "split": "test_india",
-        "folder": "India_Joshimath_Chamoli",
-        "label": "🇮🇳 India Study 2: Joshimath / NH-7 (Uttarakhand)",
-        "region_name": "Joshimath / Alaknanda Valley, Uttarakhand (India)",
-        "trigger": "Himalayan Subsidence & Monsoon Shear (2023)",
-        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
-        "benchmark": "Real Indian Himalayan Cross-Regional Validation + ERA5 + OSM",
-    },
-    "India_Uttarkashi": {
-        "split": "test_india",
-        "folder": "India_Uttarkashi_Bhagirathi",
-        "label": "🇮🇳 India Study 3: Uttarkashi / NH-34 (Uttarakhand)",
-        "region_name": "Uttarkashi / Bhagirathi Valley, Uttarakhand (India)",
-        "trigger": "Bhagirathi Monsoon Saturation (2023)",
-        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
-        "benchmark": "Real Indian Himalayan Cross-Regional Validation + ERA5 + OSM",
-    },
-    "India_Wayanad": {
-        "split": "test_india",
-        "folder": "India_Wayanad_Meppadi",
-        "label": "🇮🇳 India Study 4: Wayanad / Meppadi (Kerala 2024)",
-        "region_name": "Mundakkai-Chooralmala, Wayanad, Kerala (India)",
-        "trigger": "Extreme Western Ghats Monsoon Disaster (July 30, 2024)",
-        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
-        "benchmark": "Real Indian Western Ghats Cross-Regional Validation + ERA5 + OSM",
+        "benchmark": "Kodagu 2018 Published Polygon GT + ERA5 + OSM",
     },
 }
 
@@ -224,28 +346,50 @@ is_proposed = "Proposed" in model_type
 
 # Real Temporal Observation Window Slider
 st.sidebar.header("⏱️ Temporal Observation Window")
-if event_date:
-    window_roles = []
-    for i in range(4):
-        if s2_dates[i] >= event_date:
-            window_roles.append(f"T{i+1}: Post-Event Window")
-        elif i == 0:
-            window_roles.append("T1: Early Baseline")
-        elif i == 1:
-            window_roles.append("T2: Seasonal Baseline")
-        else:
-            window_roles.append(f"T{i+1}: Pre-Event Pass")
+n_steps = int(tensor.shape[1])
+if n_steps >= 5:
+    if event_date:
+        window_roles = [
+            "T1 (T-6M): Early Pre-Event Baseline",
+            "T2 (T-3M): Seasonal Pre-Event",
+            "T3 (T-1M): Pre-Trigger Build-Up",
+            "T4 (T-1W): Pre-Event Forecast" if s2_dates[3] < event_date else "T4: Pre/Trigger Pass",
+            "T5 (Post): Event Verification" if s2_dates[4] >= event_date else "T5: Final Pass",
+        ]
+    else:
+        window_roles = [
+            "T1 (T-6M): Early Baseline",
+            "T2 (T-3M): Mid-Season",
+            "T3 (T-1M): Monsoon Peak",
+            "T4 (T-1W): Pre-Forecast Pass",
+            "T5 (Post): Final Verification",
+        ]
+    short_names_ui = ["T1 (T-6M)", "T2 (T-3M)", "T3 (T-1M)", "T4 (T-1W)", "T5 (Post)"]
 else:
-    window_roles = ["T1: Early Baseline", "T2: Mid-Window", "T3: Pre-Trigger Pass", "T4: Final Window"]
-time_step_labels = [f"{window_roles[i]} ({s2_dates[i]})" for i in range(4)]
+    if event_date:
+        window_roles = []
+        for i in range(4):
+            if s2_dates[i] >= event_date:
+                window_roles.append(f"T{i+1}: Post-Event Window")
+            elif i == 0:
+                window_roles.append("T1: Early Baseline")
+            elif i == 1:
+                window_roles.append("T2: Seasonal Baseline")
+            else:
+                window_roles.append(f"T{i+1}: Pre-Event Pass")
+    else:
+        window_roles = ["T1: Early Baseline", "T2: Mid-Window", "T3: Pre-Trigger Pass", "T4: Final Window"]
+    short_names_ui = ["T1", "T2", "T3", "T4"]
+
+time_step_labels = [f"{window_roles[i]} ({s2_dates[i]})" for i in range(n_steps)]
 time_idx = st.sidebar.select_slider(
     "Real Satellite Acquisition Date:",
-    options=[0, 1, 2, 3],
+    options=list(range(n_steps)),
     format_func=lambda x: time_step_labels[x],
-    value=3,
-    help="Select a real satellite acquisition date. Model runs causal inference strictly using observations up to the selected date.",
+    value=n_steps - 1,
+    help="T1..T4 (T-6M to T-1W) run 100% Pure Pre-Event Risk Forecasting & Watch Maps. T5 verifies post-event scar segmentation.",
 )
-step_short = f"{['T1', 'T2', 'T3', 'T4'][time_idx]} ({s2_dates[time_idx]})"
+step_short = f"{short_names_ui[time_idx]} ({s2_dates[time_idx]})"
 
 
 # -------------------------------------------------------------
@@ -274,28 +418,43 @@ def run_causal_inference(npz_path, is_prop, ckpt_path, ckpt_mtime):
     m, device = load_trained_model(is_prop, ckpt_path, ckpt_mtime)
     d = np.load(npz_path)
     arr_norm = torch.from_numpy(standardize_physical_tensor(d["tensor"]))
+    x_pre, x_seg = split_dual_horizon(arr_norm)
 
     probs = []
     masks = []
-    attn_weights = [0.25, 0.25, 0.25, 0.25]
+    attn_pre = [0.25, 0.25, 0.25, 0.25]
+    attn_post = [0.25, 0.25, 0.25, 0.25]
 
     with torch.no_grad():
         for k in range(4):
-            t_sub = arr_norm.clone()
+            t_sub = x_pre.clone()
             for f_t in range(k + 1, 4):
-                t_sub[:, f_t] = arr_norm[:, k]
+                t_sub[:, f_t] = x_pre[:, k]
             inp = t_sub.unsqueeze(0).to(device)
 
             if is_prop and k == 3:
                 p_prob, p_mask, w_attn = m(inp, return_attention=True)
-                attn_weights = w_attn.squeeze(0).cpu().numpy().tolist()
+                attn_pre = w_attn.squeeze(0).cpu().numpy().tolist()
             else:
                 p_prob, p_mask = m(inp)
 
             probs.append(float(p_prob.squeeze().cpu().item()))
             masks.append(p_mask.squeeze().cpu().numpy())
 
-    return probs, masks, attn_weights, str(device)
+        if arr_norm.shape[1] >= 5:
+            inp_seg = x_seg.unsqueeze(0).to(device)
+            if is_prop:
+                _, p_mask_post, w_attn_post = m(inp_seg, return_attention=True)
+                attn_post = w_attn_post.squeeze(0).cpu().numpy().tolist()
+            else:
+                _, p_mask_post = m(inp_seg)
+            # Keep Prediction Risk strictly locked to Pure Pre-Event (T-1W); T5 evaluates Spatial Scar Verification
+            probs.append(probs[3])
+            masks.append(p_mask_post.squeeze().cpu().numpy())
+        else:
+            attn_post = attn_pre
+
+    return probs, masks, attn_pre, attn_post, str(device)
 
 
 checkpoint_file = os.path.join(base_dir, "checkpoints", "proposed_best.pth" if is_proposed else "baseline_best.pth")
@@ -304,9 +463,10 @@ if not os.path.exists(checkpoint_file):
     st.stop()
 
 ckpt_mtime = os.path.getmtime(checkpoint_file)
-timeline_probs, timeline_masks, attn_weights, device_used = run_causal_inference(file_path, is_proposed, checkpoint_file, ckpt_mtime)
+timeline_probs, timeline_masks, attn_pre, attn_post, device_used = run_causal_inference(file_path, is_proposed, checkpoint_file, ckpt_mtime)
 active_prob = timeline_probs[time_idx]
 active_mask = timeline_masks[time_idx]
+attn_weights = attn_post if (n_steps >= 5 and time_idx >= 4) else attn_pre
 model_name_label = f"{'Multi-Temporal Swin Transformer' if is_proposed else 'Multi-Temporal 3D-CNN / U-Net'} ({device_used.upper()})"
 
 osm_vectors = meta_patch.get("osm")
@@ -334,11 +494,11 @@ def get_real_sentinel2_rgb(arr, t_idx):
 rgb_disp = get_real_sentinel2_rgb(tensor, time_idx)
 
 # Top Alert Banner & KPI Cards
-pop_danger = int(osm_report.get("population_at_risk", 0))
 bldg_danger = int(osm_report.get("buildings_impacted", 0))
+roads_hit_km = float(osm_report.get("roads_blocked_km", 0.0))
 
 if active_prob >= 0.70:
-    st.error(f"🚨 **HIGH LANDSLIDE RISK DETECTED** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{osm_report['scar_area_ha']:.2f} ha** | Real OSM Exposure: **{bldg_danger} buildings (~{pop_danger} residents)**")
+    st.error(f"🚨 **HIGH LANDSLIDE RISK DETECTED** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{osm_report['scar_area_ha']:.2f} ha** | Real OSM Overlap: **{bldg_danger} buildings, {roads_hit_km:.2f} km roads**")
 elif active_prob >= 0.40:
     st.warning(f"⚠️ **MODERATE / ELEVATED INSTABILITY** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{osm_report['scar_area_ha']:.2f} ha**")
 else:
@@ -347,7 +507,7 @@ else:
 top_c1, top_c2, top_c3, top_c4, top_c5 = st.columns(5)
 top_c1.metric("Predicted Risk", f"{active_prob * 100:.1f}%", "HIGH" if active_prob >= 0.5 else "LOW", delta_color="inverse" if active_prob >= 0.5 else "normal")
 top_c2.metric("Predicted Scar Area", f"{osm_report['scar_area_ha']:.2f} ha", f"{osm_report['scar_pixels']} px")
-top_c3.metric("👥 OSM Exposed Homes", f"{bldg_danger} / {osm_report['total_osm_buildings_in_patch']}", f"~{pop_danger} residents" if pop_danger > 0 else "No mapped hit", delta_color="inverse" if bldg_danger > 0 else "normal")
+top_c3.metric("🏠 OSM Footprint Overlap", f"{bldg_danger} / {osm_report['total_osm_buildings_in_patch']}", f"{roads_hit_km:.2f} km roads" if roads_hit_km > 0 else "No mapped road overlap", delta_color="inverse" if (bldg_danger > 0 or roads_hit_km > 0) else "normal")
 top_c4.metric("15-Day ERA5 Rain", f"{float(np.mean(tensor[9, time_idx])):.1f} mm", s2_dates[time_idx])
 top_c5.metric("Real Origin", real_region_name.split("(")[0].split(",")[0].strip())
 
@@ -357,62 +517,94 @@ st.markdown("---")
 # Main Tabs
 # -------------------------------------------------------------
 tab1, tab2, tab3, tab4 = st.tabs([
-    "🎯 Model Inference & Hazard Mask",
-    "🛰️ Multi-Temporal Remote Sensing Stream",
-    "🏘️ Real OpenStreetMap Asset Exposure",
-    "📊 Genuine Benchmarks & Indian Validation",
+    "🎯 Inference & Mask",
+    "🛰️ Sensor Stream",
+    "🏘️ OSM Overlay",
+    "📊 Benchmarks & India GT",
 ])
 
 # TAB 1: Model Inference & Hazard Mask
 with tab1:
     st.subheader(f"Dual-Head PyTorch Inference on Real Observation: {time_step_labels[time_idx]}")
-    col_left, col_right = st.columns([1, 2])
+    col_left, col_right = st.columns([1.15, 1.85], gap="medium")
 
     with col_left:
-        st.markdown("### 1. Risk Classification Head")
+        st.markdown("### 1. Pure Pre-Event Risk Forecast")
+        risk_lbl = (
+            f"Pre-Event Forecast Risk (up to T-1W: {s2_dates[3]})"
+            if n_steps >= 5 and time_idx >= 4 else
+            f"Causal Pre-Event Risk ({s2_dates[time_idx]})"
+        )
         st.metric(
-            label=f"Model Risk Probability ({s2_dates[time_idx]})",
+            label=risk_lbl,
             value=f"{active_prob * 100:.1f}%",
             delta="HIGH RISK" if active_prob >= 0.5 else "STABLE",
             delta_color="inverse" if active_prob >= 0.5 else "normal",
         )
+        if n_steps >= 5:
+            st.caption("Zero future leakage: Risk Classification evaluates strictly Pre-Event windows (T-6M → T-1W); T5 verifies scar geometry.")
         st.progress(float(np.clip(active_prob, 0.0, 1.0)))
 
         st.markdown("---")
-        st.markdown("### 2. Causal Multi-Temporal Risk Trajectory")
-        st.caption("Live PyTorch risk probability as each sequential satellite pass becomes available:")
+        st.markdown("### 2. Pre-Event Risk Trajectory (T-6M → T-1W)")
+        st.caption("Interactive PyTorch risk probability strictly prior to disaster trigger (hover points for ERA5 rain & SAR VV):")
 
-        fig_traj, ax_traj = plt.subplots(figsize=(4.2, 2.3))
-        x_steps = [f"T{i+1}\n{s2_dates[i][5:]}" for i in range(4)]
-        y_vals = [p * 100 for p in timeline_probs]
-        ax_traj.plot(x_steps, y_vals, marker="o", color="#ff4b4b" if max(timeline_probs) >= 0.5 else "#2ecc71", linewidth=2.5, markersize=7)
-        ax_traj.plot(x_steps[time_idx], y_vals[time_idx], marker="o", markersize=11, color="#ffd166", markeredgecolor="black", markeredgewidth=2)
-        ax_traj.axhline(50, color="gray", linestyle="--", alpha=0.6)
-        ax_traj.set_ylabel("Risk %", fontsize=9)
-        ax_traj.set_ylim(0, 105)
-        ax_traj.grid(True, linestyle=":", alpha=0.5)
-        fig_traj.tight_layout()
-        _render_fig(fig_traj)
+        traj_rows = []
+        pre_tags = ["T-6M", "T-3M", "T-1M", "T-1W"]
+        active_pre_idx = min(time_idx, 3)
+        for i in range(4):
+            r_pct = round(float(timeline_probs[i]) * 100.0, 1)
+            tag = pre_tags[i] if n_steps >= 5 else f"T{i+1}"
+            traj_rows.append({
+                "Pass": tag,
+                "Order": i,
+                "Date": s2_dates[i],
+                "Role": window_roles[i],
+                "RiskPct": r_pct,
+                "RainMm": round(float(np.mean(tensor[9, i])), 1),
+                "SarVv": round(float(np.mean(tensor[0, i])), 2),
+                "Status": "HIGH RISK" if r_pct >= 50.0 else "STABLE",
+                "Active": i == active_pre_idx,
+            })
+        traj_df = pd.DataFrame(traj_rows)
+        line_color = "#ff4b4b" if max(timeline_probs[:4]) >= 0.5 else "#2ecc71"
+        pass_order = list(traj_df["Pass"])
+        tooltips = [
+            alt.Tooltip("Role:N", title="Observation"),
+            alt.Tooltip("Date:N", title="Satellite Date"),
+            alt.Tooltip("RiskPct:Q", title="Risk (%)", format=".1f"),
+            alt.Tooltip("RainMm:Q", title="15d ERA5 Rain (mm)", format=".1f"),
+            alt.Tooltip("SarVv:Q", title="Mean SAR VV (dB)", format=".2f"),
+            alt.Tooltip("Status:N", title="Status"),
+        ]
+        x_enc = alt.X("Pass:N", sort=pass_order, title=None, axis=alt.Axis(labelAngle=0))
+        y_enc = alt.Y("RiskPct:Q", scale=alt.Scale(domain=[0, 105]), title="Risk %")
+
+        rule_50 = alt.Chart(pd.DataFrame({"y": [50]})).mark_rule(
+            strokeDash=[5, 4], color="#94a3b8", strokeWidth=1.5
+        ).encode(y="y:Q")
+        area_line = alt.Chart(traj_df).mark_area(
+            color=line_color, opacity=0.14, line={"color": line_color, "width": 3}
+        ).encode(x=x_enc, y=y_enc)
+        points = alt.Chart(traj_df).mark_point(filled=True, opacity=1.0, stroke="#111827", strokeWidth=1.5).encode(
+            x=x_enc,
+            y=y_enc,
+            size=alt.condition(alt.datum.Active, alt.value(220), alt.value(95)),
+            color=alt.condition(alt.datum.Active, alt.value("#ffd166"), alt.value(line_color)),
+            tooltip=tooltips,
+        )
+        traj_chart = (area_line + rule_50 + points).properties(height=230).configure_view(strokeWidth=0).interactive()
+        st.altair_chart(traj_chart, width="stretch")
 
         st.markdown("---")
         st.markdown("### 3. Learned Temporal Attention")
         st.caption(
-            "Actual Q·Kᵀ Scaled Dot-Product Attention weights extracted from Swin TemporalAttentionFusion:"
+            "Interactive Q·Kᵀ Scaled Dot-Product Attention weights extracted from Swin TemporalAttentionFusion:"
             if is_proposed else
             "Baseline 3D-CNN uses uniform convolutional pooling (no Q·Kᵀ temporal attention)."
         )
-        fig_attn, ax_attn = plt.subplots(figsize=(4.2, 2.1))
-        bar_colors = ["#1f77b4", "#3b82f6", "#f59e0b", "#ef4444"] if is_proposed else ["#95a5a6"] * 4
-        bars = ax_attn.bar(x_steps, [w * 100 for w in attn_weights], color=bar_colors)
-        ax_attn.set_ylabel("Weight (%)", fontsize=9)
-        ax_attn.set_ylim(0, max(max(attn_weights) * 125, 40))
-        ax_attn.grid(axis="y", linestyle=":", alpha=0.5)
-        for bar in bars:
-            h_bar = bar.get_height()
-            ax_attn.annotate(f"{h_bar:.1f}%", xy=(bar.get_x() + bar.get_width() / 2, h_bar),
-                             xytext=(0, 2), textcoords="offset points", ha="center", va="bottom", fontsize=7.5, weight="bold")
-        fig_attn.tight_layout()
-        _render_fig(fig_attn)
+        sensor_df = _pass_sensor_df(tensor, s2_dates, s1_dates, window_roles, time_idx)
+        st.altair_chart(_build_attention_chart(attn_weights, sensor_df, is_proposed, time_idx=time_idx), width="stretch")
 
     with col_right:
         st.markdown("### 4. Real Satellite Terrain vs Predicted Hazard Mask")
@@ -429,20 +621,61 @@ with tab1:
             st.caption(f"Real 10m B04/B03/B02 ({s2_dates[time_idx]})")
 
         with res_col2:
-            st.markdown("**Predicted Mask**")
+            st.markdown("**Predicted Hazard Map**")
+            is_pre_horizon = n_steps >= 5 and time_idx < 4
+            watch_lo = 0.08 if (is_pre_horizon and active_prob >= 0.50) else 0.25
             fig_mask, ax_mask = plt.subplots(figsize=(4, 4))
-            pred_clean = np.where(active_mask >= 0.50, active_mask, 0.0)
-            ax_mask.imshow(pred_clean, cmap="Reds", vmin=0.0, vmax=1.0)
+            ax_mask.set_facecolor("#fff5f0")
+            rgba_map = np.ones((active_mask.shape[0], active_mask.shape[1], 4), dtype=np.float32)
+            rgba_map[..., 0] = 1.0
+            rgba_map[..., 1] = 0.96
+            rgba_map[..., 2] = 0.94
+            watch_m = (active_mask >= watch_lo) & (active_mask < 0.50)
+            crit_m = active_mask >= 0.50
+            if watch_m.any():
+                w_norm = np.clip((active_mask[watch_m] - watch_lo) / max(0.50 - watch_lo, 1e-4), 0.0, 1.0)
+                rgba_map[watch_m, 0] = 0.98
+                rgba_map[watch_m, 1] = 0.78 - 0.30 * w_norm
+                rgba_map[watch_m, 2] = 0.16
+            if crit_m.any():
+                c_norm = np.clip((active_mask[crit_m] - 0.50) / 0.50, 0.0, 1.0)
+                rgba_map[crit_m, 0] = 0.90 - 0.35 * c_norm
+                rgba_map[crit_m, 1] = 0.18 - 0.14 * c_norm
+                rgba_map[crit_m, 2] = 0.18 - 0.14 * c_norm
+            ax_mask.imshow(rgba_map)
+            crit_px = int(crit_m.sum())
+            watch_px = int(watch_m.sum())
+            if crit_px == 0 and watch_px < 25:
+                if not is_pre_horizon and active_prob >= 0.50:
+                    box_msg = f"PRE-EVENT WATCH ONLY\nVerified Intact at T5 (0.00 ha Scar)"
+                elif active_prob >= 0.50:
+                    box_msg = f"HIGH RISK WATCH\n(No Surface Rupture Yet | Peak: {active_mask.max():.2f})"
+                else:
+                    box_msg = f"INTACT TERRAIN (No Scar)\nPeak Prob: {active_mask.max():.2f}"
+                is_warn_box = active_prob >= 0.50
+                ax_mask.text(
+                    active_mask.shape[1] * 0.5, active_mask.shape[0] * 0.5,
+                    box_msg,
+                    ha="center", va="center",
+                    color="#9a3412" if is_warn_box else "#475569",
+                    fontsize=8.0, fontweight="bold",
+                    bbox=dict(
+                        boxstyle="round,pad=0.35",
+                        facecolor="#fff7ed" if is_warn_box else "#f8fafc",
+                        edgecolor="#fb923c" if is_warn_box else "#cbd5e1",
+                    ),
+                )
             iou_note = ""
             if has_gt_mask and label >= 0.5 and (not event_date or s2_dates[time_idx] >= event_date):
                 gt_bin = mask > 0.5
                 pred_bin = active_mask >= 0.5
                 patch_iou = float((pred_bin & gt_bin).sum()) / float((pred_bin | gt_bin).sum() + 1e-6)
-                iou_note = f" | IoU vs GT: {patch_iou:.3f}"
+                iou_note = f" | IoU@0.50 vs GT: {patch_iou:.3f}"
             plt.axis("off")
             fig_mask.tight_layout()
             _render_fig(fig_mask)
-            st.caption(f"Live PyTorch (>=0.50) | Peak: {active_mask.max():.2f}{iou_note}")
+            watch_str = f"Amber {watch_lo:.2f}–0.49 (Watch {watch_px} px)"
+            st.caption(f"Red ≥0.50 ({crit_px} px) / {watch_str} | Peak: {active_mask.max():.2f}{iou_note}")
 
         with res_col3:
             if has_gt_mask:
@@ -467,7 +700,8 @@ with tab1:
                 plt.axis("off")
                 fig_gt.tight_layout()
                 _render_fig(fig_gt)
-                st.caption(f"Sen12Landslides Label: {gt_status}")
+                gt_src_label = meta_patch.get("gt_reference") or "Sen12Landslides Label"
+                st.caption(f"{gt_src_label}: {gt_status}")
             else:
                 st.markdown("**Real NDVI (Vegetation Health)**")
                 ndvi_cur = compute_ndvi(tensor[5, time_idx], tensor[4, time_idx])
@@ -490,16 +724,16 @@ with tab2:
     col1, col2, col3, col4 = st.columns(4)
 
     with col1:
-        st.markdown("**Sentinel-2 True Color**")
+        st.markdown("**Optical RGB**")
         fig_rgb2, ax_rgb2 = plt.subplots(figsize=(4, 4))
         ax_rgb2.imshow(rgb_disp)
         plt.axis("off")
         fig_rgb2.tight_layout()
         _render_fig(fig_rgb2)
-        st.caption(f"Real 10m Optical ({s2_dates[time_idx]})")
+        st.caption(f"10m B04/B03/B02 ({s2_dates[time_idx]})")
 
     with col2:
-        st.markdown("**Sentinel-1 SAR VV**")
+        st.markdown("**SAR VV (dB)**")
         vv = tensor[0, time_idx]
         vv_min = float(np.percentile(tensor[0], 1))
         vv_max = float(np.percentile(tensor[0], 99))
@@ -511,7 +745,7 @@ with tab2:
         st.caption(f"Pass: {s1_dates[time_idx]} | Mean VV: **{vv.mean():.1f} dB**")
 
     with col3:
-        st.markdown("**NDVI Vegetation Health**")
+        st.markdown("**NDVI Health**")
         ndvi = np.clip(compute_ndvi(tensor[5, time_idx], tensor[4, time_idx]), -0.2, 0.9)
         fig_ndvi, ax_ndvi = plt.subplots(figsize=(4, 4))
         ax_ndvi.imshow(ndvi, cmap="RdYlGn", vmin=-0.1, vmax=0.8)
@@ -521,7 +755,7 @@ with tab2:
         st.caption(f"Date: {s2_dates[time_idx]} | Mean NDVI: **{ndvi.mean():.2f}**")
 
     with col4:
-        st.markdown("**DEM Slope & ERA5 Rain**")
+        st.markdown("**Slope & Rain**")
         slope = tensor[8, time_idx]
         rain_val = float(np.mean(tensor[9, time_idx]))
         fig_slope, ax_slope = plt.subplots(figsize=(4, 4))
@@ -581,29 +815,40 @@ with tab2:
         _render_fig(fig_twi)
         st.caption(f"Computed from Copernicus DEM & Slope | Mean TWI: **{twi_real.mean():.2f}**")
 
-# TAB 3: Real OpenStreetMap GIS Exposure
+    st.markdown("---")
+    st.markdown(f"#### 📊 Interactive Multi-Temporal Physical Sensor Trends (T1 → T{n_steps})")
+    st.caption("Hover points or bars to inspect exact 15-day ERA5 rainfall, Sentinel-1 SAR VV backscatter, and mean NDVI per pass:")
+    tab2_sensor_df = _pass_sensor_df(tensor, s2_dates, s1_dates, window_roles, time_idx)
+    sc1, sc2, sc3 = st.columns(3, gap="medium")
+    with sc1:
+        st.altair_chart(_build_sensor_trend_chart(tab2_sensor_df, "RainMm", "ERA5 Rain (mm)", "#38bdf8", as_bar=True), width="stretch")
+    with sc2:
+        st.altair_chart(_build_sensor_trend_chart(tab2_sensor_df, "SarVv", "SAR VV (dB)", "#f97316", as_bar=False), width="stretch")
+    with sc3:
+        st.altair_chart(_build_sensor_trend_chart(tab2_sensor_df, "NdviMean", "Mean NDVI", "#22c55e", as_bar=False), width="stretch")
+
+# TAB 3: Real OpenStreetMap GIS Spatial Overlay
 with tab3:
-    st.subheader(f"🏘️ Real OpenStreetMap (OSM) Asset Exposure Analysis ({step_short})")
+    st.subheader(f"🏘️ Real OpenStreetMap (OSM) GIS Spatial Overlay ({step_short})")
     st.caption(f"Data Source: **{osm_report['osm_source']}** | Exact Spatial Intersection with PyTorch Predicted Mask")
 
-    if pop_danger > 0:
+    if bldg_danger > 0 or roads_hit_km > 0:
         st.markdown(f"""
         <div style="background-color: #ffebee; border-left: 6px solid #d32f2f; padding: 14px 20px; border-radius: 8px; margin-bottom: 18px;">
-            <h3 style="color: #c62828; margin: 0 0 6px 0;">👥 MAPPED OSM STRUCTURES IN HAZARD PATH: {bldg_danger} Buildings (~{pop_danger} Residents)</h3>
-            <p style="color: #212121; font-size: 15px; margin: 0;">Real OpenStreetMap building footprints inside this satellite patch directly intersect the predicted landslide zone.</p>
+            <h3 style="color: #c62828; margin: 0 0 6px 0;">🛣️ MAPPED OSM INFRASTRUCTURE IN HAZARD MASK: {bldg_danger} Building(s) | {roads_hit_km:.2f} km Road</h3>
+            <p style="color: #212121; font-size: 15px; margin: 0;">Real OpenStreetMap geometries inside this 2.5 km satellite tile overlap the predicted hazard mask.</p>
         </div>
         """, unsafe_allow_html=True)
     elif osm_report["total_osm_buildings_in_patch"] == 0 and osm_report["total_osm_highways_in_patch"] == 0:
         st.info("🏔️ **Remote Mountain Sector:** OpenStreetMap Overpass returned **0 mapped buildings and 0 mapped roads** inside this specific 2.5 km mountain tile.")
     else:
-        st.success(f"🟢 **Zero Mapped Building Hits:** Out of **{osm_report['total_osm_buildings_in_patch']} real OSM buildings** in this patch, **0** lie in the predicted hazard zone.")
+        st.success(f"🟢 **Zero Mapped Structure Overlap:** Out of **{osm_report['total_osm_buildings_in_patch']} real OSM buildings** and **{osm_report['total_osm_highways_in_patch']} mapped highways**, **0 buildings** overlap the predicted hazard pixels.")
 
-    exp_c1, exp_c2, exp_c3, exp_c4, exp_c5 = st.columns(5)
-    exp_c1.metric("👥 Est. Residents", f"~{pop_danger}", f"{bldg_danger} buildings hit" if bldg_danger > 0 else "Safe", delta_color="inverse" if bldg_danger > 0 else "normal")
-    exp_c2.metric("🏠 OSM Buildings (Tile)", f"{bldg_danger} hit", f"of {osm_report['total_osm_buildings_in_patch']} real OSM", delta_color="inverse" if bldg_danger > 0 else "normal")
-    exp_c3.metric("🛣️ Real Roads Blocked", f"{osm_report['roads_blocked_km']:.2f} km", f"of {osm_report['total_osm_highways_in_patch']} OSM ways", delta_color="inverse" if osm_report["roads_blocked_km"] > 0 else "normal")
-    exp_c4.metric("💰 Modeled Loss (NDMA)", f"₹ {osm_report['economic_damage_cr']:.2f} Cr", "Unit-rate norm")
-    exp_c5.metric("🌾 OSM Farmland Hit", f"{osm_report['farmland_damaged_ha']:.2f} ha", "Mapped landuse")
+    exp_c1, exp_c2, exp_c3, exp_c4 = st.columns(4)
+    exp_c1.metric("🏠 OSM Buildings Overlap", f"{bldg_danger} hit", f"of {osm_report['total_osm_buildings_in_patch']} in tile", delta_color="inverse" if bldg_danger > 0 else "normal")
+    exp_c2.metric("🛣️ OSM Roads Intersected", f"{roads_hit_km:.2f} km", f"of {osm_report['total_osm_highways_in_patch']} OSM ways", delta_color="inverse" if roads_hit_km > 0 else "normal")
+    exp_c3.metric("📐 Predicted Hazard Extent", f"{osm_report['scar_pixels']:,} px", f"{osm_report['scar_area_ha']:.2f} ha ({osm_report['scar_area_km2']:.4f} km²)")
+    exp_c4.metric("🎯 Hazard Alert Tier", osm_report["severity_level"], "Technical GIS overlap")
 
     st.markdown("---")
     col_map, col_info = st.columns([1.3, 1.0])
@@ -664,14 +909,26 @@ with tab3:
             st.markdown("- *No mapped OSM highways or buildings intersect the predicted hazard pixels.*")
 
         st.markdown("---")
-        st.markdown("##### 💰 Economic Damage Valuation (Modeled NDMA Unit Norms):")
-        st.caption("Note: Building/Road intersections are 100% real OSM; Rupee loss rates follow NDMA/CPWD guidelines:")
-        st.markdown(f"""
-* 🏢 **Buildings:** ₹ {osm_report['building_damage_cr']:.2f} Cr *(₹0.35 Cr / intersected OSM building)*
-* 🛣️ **Roads:** ₹ {osm_report['road_damage_cr']:.2f} Cr *(₹1.85 Cr / km intersected OSM road)*
-* 🌾 **Farmland:** ₹ {osm_report['farmland_damage_cr']:.2f} Cr *(₹0.10 Cr / ha intersected OSM farmland)*
-* 📊 **Total Estimate:** **₹ {osm_report['economic_damage_cr']:.2f} Crore**
-        """)
+        st.markdown("##### 📊 Real OSM Infrastructure Coverage Summary")
+        st.caption("Hover bars to compare total mapped OpenStreetMap features in this tile vs. hazard-mask intersections:")
+        val_df = pd.DataFrame([
+            {"Feature": "Buildings (Total)", "Count": int(osm_report["total_osm_buildings_in_patch"]), "Category": "Total Mapped"},
+            {"Feature": "Buildings (Hit)", "Count": int(bldg_danger), "Category": "Hazard Overlap"},
+            {"Feature": "Roads (Total)", "Count": int(osm_report["total_osm_highways_in_patch"]), "Category": "Total Mapped"},
+            {"Feature": "Roads (Hit)", "Count": len(osm_report.get("affected_road_names", [])), "Category": "Hazard Overlap"},
+        ])
+        val_chart = alt.Chart(val_df).mark_bar(cornerRadiusTopRight=5, cornerRadiusBottomRight=5).encode(
+            y=alt.Y("Feature:N", sort=list(val_df["Feature"]), title=None, axis=alt.Axis(labelLimit=130)),
+            x=alt.X("Count:Q", title="Feature Count"),
+            color=alt.Color("Category:N", scale=alt.Scale(domain=["Total Mapped", "Hazard Overlap"], range=["#64748b", "#ef4444"]), legend=alt.Legend(orient="top", title=None)),
+            tooltip=[
+                alt.Tooltip("Feature:N", title="Layer"),
+                alt.Tooltip("Count:Q", title="Count"),
+                alt.Tooltip("Category:N", title="Status"),
+            ],
+        ).properties(height=175).configure_view(strokeWidth=0)
+        st.altair_chart(val_chart, width="stretch")
+        st.caption("*Scope Note: Monetary valuation (₹ Crores) & population/casualty modeling belong to the final deployment phase and are excluded from this technical release.*")
 
 # TAB 4: Genuine Evaluation & Indian Validation
 with tab4:
@@ -689,7 +946,7 @@ with tab4:
 
         tr_p = ev.get("train_proposed_metrics")
         if tr_p:
-            st.markdown("#### 📈 Observed Model Convergence on Training Catchments (Chimanimani, Hiroshima, Italy)")
+            st.markdown("#### 📈 Observed Model Convergence on Training Catchments (Chimanimani, Hiroshima, Italy, China)")
             tc1, tc2, tc3, tc4 = st.columns(4)
             tc1.metric("Train Classification Acc", f"{tr_p['Accuracy']*100:.1f}%", f"{ev.get('num_train_patches', 0)} patches")
             tc2.metric("Train ROC-AUC", f"{tr_p['ROC-AUC']:.4f}", "Swin + Temp Attn")
@@ -699,87 +956,138 @@ with tab4:
 
         win_map = ev.get("window_metrics", {})
         cur_w = win_map.get(str(time_idx), {"baseline": ev["baseline_metrics"], "proposed": ev["proposed_metrics"]})
-        final_w = win_map.get("3", {"baseline": ev["baseline_metrics"], "proposed": ev["proposed_metrics"]})
 
         bench_scope = st.radio(
             "Benchmark Evaluation View:",
-            ["Causal Window Evaluation (Adapts to Time Slider)", "Final Full-Sequence Evaluation (T1..T4)"],
+            ["Dual-Horizon Final (Pre-Event T-1W Cls + Post-Event T5 Seg)", "Causal Window Evaluation (Adapts to Time Slider)"],
             horizontal=True,
         )
         use_cur = "Causal Window" in bench_scope
-        b_m = cur_w["baseline"] if use_cur else final_w["baseline"]
-        p_m = cur_w["proposed"] if use_cur else final_w["proposed"]
+        b_m = cur_w["baseline"] if use_cur else ev["baseline_metrics"]
+        p_m = cur_w["proposed"] if use_cur else ev["proposed_metrics"]
 
-        b_col1, b_col2 = st.columns([1.2, 1.0])
+        b_col1, b_col2 = st.columns([1.05, 1.15], gap="large")
         with b_col1:
-            st.markdown("#### 🏆 Hold-Out Metrics: Baseline 3D-CNN vs Proposed Swin ViT")
-            st.markdown(f"""
-| Evaluation Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin ViT + Temp Attn) |
-| :--- | :---: | :---: |
-| **Classification Accuracy** | {b_m['Accuracy']*100:.2f}% | **{p_m['Accuracy']*100:.2f}%** |
-| **ROC-AUC** | {b_m['ROC-AUC']:.4f} | **{p_m['ROC-AUC']:.4f}** |
-| **Classification Precision** | {b_m['Precision']*100:.2f}% | **{p_m['Precision']*100:.2f}%** |
-| **Classification Recall** | {b_m['Recall']*100:.2f}% | **{p_m['Recall']*100:.2f}%** |
-| **Classification F1** | {b_m['F1']:.4f} | **{p_m['F1']:.4f}** |
-| **Segmentation IoU (Scar)** | {b_m['IoU']:.4f} | **{p_m['IoU']:.4f}** |
-| **Segmentation Dice (Scar)** | {b_m['Dice']:.4f} | **{p_m['Dice']:.4f}** |
-| **False Negative Rate (Missed)** | {b_m['FNR']*100:.2f}% | **{p_m['FNR']*100:.2f}%** |
-            """)
+            st.markdown("#### 🏆 Hold-Out Metrics: Baseline vs Proposed")
+            holdout_table_df = pd.DataFrame([
+                {"Metric": "Accuracy", "Baseline": f"{b_m['Accuracy']*100:.2f}%", "Proposed": f"{p_m['Accuracy']*100:.2f}%"},
+                {"Metric": "ROC-AUC", "Baseline": f"{b_m['ROC-AUC']:.4f}", "Proposed": f"{p_m['ROC-AUC']:.4f}"},
+                {"Metric": "Precision", "Baseline": f"{b_m['Precision']*100:.2f}%", "Proposed": f"{p_m['Precision']*100:.2f}%"},
+                {"Metric": "Recall", "Baseline": f"{b_m['Recall']*100:.2f}%", "Proposed": f"{p_m['Recall']*100:.2f}%"},
+                {"Metric": "F1-Score", "Baseline": f"{b_m['F1']:.4f}", "Proposed": f"{p_m['F1']:.4f}"},
+                {"Metric": "Seg IoU", "Baseline": f"{b_m['IoU']:.4f}", "Proposed": f"{p_m['IoU']:.4f}"},
+                {"Metric": "Seg Dice", "Baseline": f"{b_m['Dice']:.4f}", "Proposed": f"{p_m['Dice']:.4f}"},
+                {"Metric": "FNR (Misses)", "Baseline": f"{b_m['FNR']*100:.2f}%", "Proposed": f"{p_m['FNR']*100:.2f}%"},
+            ])
+            st.dataframe(holdout_table_df, width="stretch", hide_index=True)
             st.caption("*All numbers computed directly by executing trained PyTorch checkpoints on unseen Catchment D (Kyrgyzstan).*")
 
         with b_col2:
             st.markdown("#### 📉 Hold-Out Metric Comparison")
-            fig_bar, ax_bar = plt.subplots(figsize=(5, 3.2))
-            m_names = ["Accuracy", "ROC-AUC", "IoU", "FNR (Missed)"]
-            b_vals = [b_m["Accuracy"] * 100, b_m["ROC-AUC"] * 100, b_m["IoU"] * 100, b_m["FNR"] * 100]
-            p_vals = [p_m["Accuracy"] * 100, p_m["ROC-AUC"] * 100, p_m["IoU"] * 100, p_m["FNR"] * 100]
-            x_arr = np.arange(len(m_names))
-            width = 0.35
-            ax_bar.bar(x_arr - width / 2, b_vals, width, label="Baseline (3D-CNN)", color="#95a5a6")
-            rects2 = ax_bar.bar(x_arr + width / 2, p_vals, width, label="Proposed (Swin ViT)", color="#2ecc71")
-            ax_bar.set_ylabel("Percentage (%)", fontsize=9)
-            ax_bar.set_xticks(x_arr)
-            ax_bar.set_xticklabels(m_names, fontsize=8)
-            ax_bar.set_ylim(0, 108)
-            ax_bar.legend(fontsize=8)
-            ax_bar.grid(axis="y", linestyle=":", alpha=0.6)
-            for bar in rects2:
-                hb = bar.get_height()
-                ax_bar.annotate(f"{hb:.1f}%", xy=(bar.get_x() + bar.get_width() / 2, hb),
-                                xytext=(0, 2), textcoords="offset points", ha="center", va="bottom", fontsize=7.5, weight="bold")
-            fig_bar.tight_layout()
-            _render_fig(fig_bar)
+            st.caption("Hover bars to compare Baseline vs Proposed checkpoint performance:")
+            st.altair_chart(_build_holdout_chart(b_m, p_m), width="stretch")
 
         india_val = ev.get("india_validation", [])
         if india_val:
             st.markdown("---")
             st.markdown("#### 🇮🇳 Cross-Regional Validation on Real Indian Mountain Sites (Zero Synthetic Data)")
-            st.caption("Evaluated live on real multi-temporal Sentinel-1 + Sentinel-2 + ERA5 + OpenStreetMap stacks fetched over India:")
-            ind_rows = ""
+            st.caption("Evaluated live on real multi-temporal Sentinel-1 + Sentinel-2 + ERA5 + OpenStreetMap stacks fetched over Kodagu (Karnataka 2018):")
+            ind_table_rows = []
+            ind_chart_rows = []
             for ir in india_val:
                 d_range = f"{ir['dates'][0]} → {ir['dates'][-1]}" if ir.get("dates") else "N/A"
                 max_rain = max(ir.get("rainfall_mm", [0.0]))
-                ind_rows += (
-                    f"| **{ir['catchment']}** | `{d_range}` | {max_rain:.1f} mm | "
-                    f"**{ir['predicted_risk_prob']*100:.1f}%** | {ir['scar_area_ha']:.2f} ha | "
-                    f"{ir['osm_buildings_impacted']}/{ir['osm_buildings_in_patch']} bldgs | {ir['osm_roads_blocked_km']:.2f} km |\n"
-                )
-            st.markdown(f"""
-| Indian Catchment | Real Satellite Timeline | Peak 15d ERA5 Rain | Model Risk Prob | Predicted Hazard | OSM Homes Hit | OSM Roads Hit |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-{ind_rows}
-            """)
+                risk_pct = round(float(ir["predicted_risk_prob"]) * 100.0, 1)
+                raw_name = ir.get("patch_id", ir["catchment"]).replace("india_kodagu_", "").replace("_2018.npz", "").replace("_", " ").title()
+                site_lbl = f"{raw_name} ({'GT Scar' if ir.get('gt_scar_px', 0) > 0 else 'Stable'})"
+                gt_col = f"IoU {ir['iou_vs_gt']:.3f} ({ir['gt_scar_px']} px)" if ir.get("has_gt_mask") else "Unlabeled"
+                ind_table_rows.append({
+                    "Kodagu Site": site_lbl,
+                    "Window": d_range,
+                    "Peak Rain": f"{max_rain:.1f} mm",
+                    "Pre Risk": f"{risk_pct:.1f}%",
+                    "Post Scar": f"{ir['scar_area_ha']:.2f} ha",
+                    "GT Check": gt_col,
+                    "OSM Roads": f"{ir['osm_roads_blocked_km']:.2f} km",
+                })
+                ind_chart_rows.append({
+                    "Site": site_lbl,
+                    "Timeline": d_range,
+                    "RiskPct": risk_pct,
+                    "PeakRainMm": round(float(max_rain), 1),
+                    "AreaHa": round(float(ir["scar_area_ha"]), 2),
+                    "GtCheck": gt_col,
+                    "BuildingsHit": f"{ir['osm_buildings_impacted']}/{ir['osm_buildings_in_patch']}",
+                    "RoadsKm": round(float(ir["osm_roads_blocked_km"]), 2),
+                    "Status": "HIGH RISK" if risk_pct >= 50.0 else "STABLE",
+                })
+            st.dataframe(pd.DataFrame(ind_table_rows), width="stretch", hide_index=True)
+            ind_df = pd.DataFrame(ind_chart_rows)
+            ind_rule = alt.Chart(pd.DataFrame({"x": [50]})).mark_rule(strokeDash=[5, 4], color="#94a3b8", strokeWidth=1.5).encode(x="x:Q")
+            ind_bars = alt.Chart(ind_df).mark_bar(cornerRadiusTopRight=5, cornerRadiusBottomRight=5).encode(
+                y=alt.Y("Site:N", sort="-x", title=None, axis=alt.Axis(labelLimit=180)),
+                x=alt.X("RiskPct:Q", scale=alt.Scale(domain=[0, 108]), title="Predicted Landslide Risk (%)"),
+                color=alt.condition(alt.datum.RiskPct >= 50.0, alt.value("#ef4444"), alt.value("#22c55e")),
+                tooltip=[
+                    alt.Tooltip("Site:N", title="Indian Site"),
+                    alt.Tooltip("Timeline:N", title="Satellite Window"),
+                    alt.Tooltip("RiskPct:Q", title="Model Risk (%)", format=".1f"),
+                    alt.Tooltip("PeakRainMm:Q", title="Peak 15d ERA5 Rain (mm)", format=".1f"),
+                    alt.Tooltip("AreaHa:Q", title="Predicted Scar (ha)", format=".2f"),
+                    alt.Tooltip("GtCheck:N", title="GT Comparison"),
+                    alt.Tooltip("BuildingsHit:N", title="OSM Buildings Hit"),
+                    alt.Tooltip("RoadsKm:Q", title="OSM Roads Hit (km)", format=".2f"),
+                ],
+            )
+            ind_txt = alt.Chart(ind_df).mark_text(dx=6, align="left", fontSize=11, fontWeight="bold", color="#e2e8f0").encode(
+                y=alt.Y("Site:N", sort="-x"), x="RiskPct:Q", text=alt.Text("RiskPct:Q", format=".1f")
+            )
+            st.altair_chart((ind_bars + ind_rule + ind_txt).properties(height=240).configure_view(strokeWidth=0), width="stretch")
 
     if os.path.exists(abl_path):
         st.markdown("---")
         st.markdown("#### 🧪 Genuine Empirical Ablation Studies (Computed Live on Unseen Hold-Out)")
         with open(abl_path, "r") as f:
             abl_data = json.load(f)
-        abl_rows = ""
-        for ab in abl_data:
-            abl_rows += f"| **{ab['configuration']}** | {ab['accuracy']*100:.1f}% | {ab['iou']:.4f} | {ab['recall']*100:.1f}% | {ab['fnr']*100:.1f}% | {ab['finding']} |\n"
-        st.markdown(f"""
-| Configuration | Accuracy | IoU | Recall | FNR | Finding |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-{abl_rows}
-        """)
+        abl_table_rows = []
+        abl_chart_rows = []
+        short_abl = ["1. Full Swin", "2. No SAR", "3. Static T1", "4. Baseline"]
+        for idx_ab, ab in enumerate(abl_data):
+            short_lbl = short_abl[idx_ab] if idx_ab < len(short_abl) else f"Config {idx_ab+1}"
+            abl_table_rows.append({
+                "Configuration": ab["configuration"],
+                "Acc": f"{ab['accuracy']*100:.1f}%",
+                "IoU": f"{ab['iou']:.4f}",
+                "Recall": f"{ab['recall']*100:.1f}%",
+                "FNR": f"{ab['fnr']*100:.1f}%",
+                "Finding": ab["finding"],
+            })
+            for m_label, val in [("Accuracy (%)", ab["accuracy"] * 100.0), ("Recall (%)", ab["recall"] * 100.0), ("FNR (%)", ab["fnr"] * 100.0)]:
+                abl_chart_rows.append({
+                    "ShortConfig": short_lbl,
+                    "Configuration": ab["configuration"],
+                    "Metric": m_label,
+                    "Value": round(float(val), 1),
+                    "IoU": round(float(ab["iou"]), 4),
+                    "Finding": ab["finding"],
+                })
+        st.dataframe(pd.DataFrame(abl_table_rows), width="stretch", hide_index=True)
+        abl_df = pd.DataFrame(abl_chart_rows)
+        abl_chart = alt.Chart(abl_df).mark_bar(cornerRadiusTopLeft=4, cornerRadiusTopRight=4).encode(
+            x=alt.X("ShortConfig:N", sort=short_abl, title=None, axis=alt.Axis(labelAngle=0)),
+            xOffset=alt.XOffset("Metric:N"),
+            y=alt.Y("Value:Q", scale=alt.Scale(domain=[0, 108]), title="Percentage (%)"),
+            color=alt.Color(
+                "Metric:N",
+                scale=alt.Scale(domain=["Accuracy (%)", "Recall (%)", "FNR (%)"], range=["#3b82f6", "#22c55e", "#ef4444"]),
+                legend=alt.Legend(orient="top", title=None),
+            ),
+            tooltip=[
+                alt.Tooltip("Configuration:N", title="Variant"),
+                alt.Tooltip("Metric:N", title="Metric"),
+                alt.Tooltip("Value:Q", title="Score (%)", format=".1f"),
+                alt.Tooltip("IoU:Q", title="Segmentation IoU", format=".4f"),
+                alt.Tooltip("Finding:N", title="Finding"),
+            ],
+        ).properties(height=250).configure_view(strokeWidth=0)
+        st.altair_chart(abl_chart, width="stretch")

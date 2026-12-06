@@ -16,36 +16,39 @@ import numpy as np
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.utils.device import get_device
-from src.data_pipeline.dataset import LandslideDataset
+from src.data_pipeline.dataset import LandslideDataset, split_dual_horizon
 from src.models.landslide_swin_model import LandslideSwinModel
 from src.models.baselines import MultiTemporalUNetBaseline
 from src.utils.metrics import compute_segmentation_metrics, compute_classification_metrics
 
 
-def _eval_config(model, dataset, device, zero_sar=False, static_t0=False):
+def _eval_config(model, dataset, device, zero_sar=False, static_t0=False, batch_size=4):
     import torch
+    from torch.utils.data import DataLoader
     model.eval()
+    loader = DataLoader(dataset, batch_size=batch_size, shuffle=False, num_workers=0)
     all_masks, all_pred_masks = [], []
     all_labels, all_probs = [], []
 
     with torch.no_grad():
-        for i in range(len(dataset)):
-            tensor, mask, label = dataset[i]
-            x = tensor.clone()
+        for tensors, masks, labels in loader:
+            x = tensors.clone()
             if zero_sar:
-                x[0, :, :, :] = 0.0
-                x[1, :, :, :] = 0.0
+                x[:, 0] = 0.0
+                x[:, 1] = 0.0
             if static_t0:
-                for t in range(1, 4):
-                    x[:, t] = x[:, 0]
+                for t in range(1, x.shape[2]):
+                    x[:, :, t] = x[:, :, 0]
 
-            p_prob, p_mask = model(x.unsqueeze(0).to(device))
-            all_probs.append(float(p_prob.squeeze().cpu().item()))
-            all_pred_masks.append(p_mask.squeeze(0).cpu().numpy())
-            all_masks.append(mask.numpy())
-            all_labels.append(float(label.item()))
+            x_pre, x_seg = split_dual_horizon(x)
+            p_prob_pre, _ = model(x_pre.to(device))
+            _, p_mask_seg = model(x_seg.to(device))
+            all_probs.extend(p_prob_pre.view(-1).cpu().tolist())
+            all_pred_masks.append(p_mask_seg.cpu().numpy())
+            all_masks.append(masks.numpy())
+            all_labels.extend(labels.view(-1).cpu().tolist())
 
-    seg = compute_segmentation_metrics(np.array(all_masks), np.array(all_pred_masks), threshold=0.50)
+    seg = compute_segmentation_metrics(np.concatenate(all_masks, axis=0), np.concatenate(all_pred_masks, axis=0), threshold=0.50)
     cls = compute_classification_metrics(np.array(all_labels), np.array(all_probs), threshold=0.50)
     return {
         "accuracy": round(cls["Accuracy"], 4),

@@ -1,15 +1,12 @@
 """
-Real OpenStreetMap (OSM) GIS Asset Exposure & Vulnerability Analysis Engine
-(Objective 9 of Project Synopsis)
+Real OpenStreetMap (OSM) GIS Spatial Overlay & Infrastructure Intersection Engine
 
-Fetches GENUINE OpenStreetMap vector geometries via Overpass API for each satellite patch's
-exact WGS84 bounding box [min_lat, min_lon, max_lat, max_lon] and computes exact spatial
-pixel intersections with the Deep Learning predicted landslide hazard mask:
+Fetches GENUINE OpenStreetMap vector geometries via OSM API v0.6 / Overpass API
+for each satellite patch's exact WGS84 bounding box [min_lat, min_lon, max_lat, max_lon]
+and computes exact pixel intersections with the Deep Learning predicted hazard mask:
 1. Real Building Footprints: Exact raster intersection with mapped OSM buildings.
 2. Real Road Networks: Exact segment length (km) of mapped OSM highways inside hazard pixels.
-3. Agricultural / Terrace Landuse: Intersection with OSM mapped farmland / pasture polygons.
-4. Economic Loss Valuation: Applies standard NDMA/CPWD replacement rates (modeled unit costs)
-   strictly to the genuinely intersected OSM infrastructure counts and lengths.
+(Socio-economic valuation and casualty modeling are scoped for later deployment phases.)
 """
 import math
 import requests
@@ -24,7 +21,6 @@ CATCHMENT_METADATA = {
         "lon_range": (32.75, 33.00),
         "primary_highway": "R22 / Chimanimani Mountain Corridor",
         "settlements": ["Chimanimani Village", "Rusitu Valley", "Ngangu"],
-        "avg_people_per_building": 4.5,
     },
     "Catchment_B_Hiroshima": {
         "name": "Hiroshima / Aki-Asaminami Mountains (Japan)",
@@ -33,7 +29,6 @@ CATCHMENT_METADATA = {
         "lon_range": (132.35, 132.75),
         "primary_highway": "Route 54 / Sanyo Mountain Expressway",
         "settlements": ["Asaminami", "Asakita", "Kumano", "Saka"],
-        "avg_people_per_building": 2.6,
     },
     "Catchment_C_Italy": {
         "name": "Emilia-Romagna & Northern Apennines (Italy)",
@@ -42,7 +37,6 @@ CATCHMENT_METADATA = {
         "lon_range": (11.15, 12.15),
         "primary_highway": "SP / SS Mountain Provincial Corridor",
         "settlements": ["Casola Valsenio", "Modigliana", "Brisighella"],
-        "avg_people_per_building": 2.8,
     },
     "Catchment_D_Kyrgyzstan": {
         "name": "Kyrgyzstan (Tian Shan / Pamir-Alay Alpine Belt)",
@@ -51,43 +45,22 @@ CATCHMENT_METADATA = {
         "lon_range": (72.70, 73.85),
         "primary_highway": "M41 Bishkek-Osh Mountain Highway",
         "settlements": ["Uzgen", "Jalal-Abad Foothills", "Mailuu-Suu"],
-        "avg_people_per_building": 4.8,
     },
-    "India_Rudraprayag_NH107": {
-        "name": "Rudraprayag / NH-107 Mandakini Corridor (Uttarakhand, India)",
-        "real_origin": "Rudraprayag District, Garhwal Himalayas, Uttarakhand (India)",
-        "lat_range": (30.40, 30.58),
-        "lon_range": (79.00, 79.15),
-        "primary_highway": "NH-107 (Rudraprayag-Kedarnath National Highway)",
-        "settlements": ["Guptkashi", "Phata", "Sonprayag", "Agastyamuni"],
-        "avg_people_per_building": 4.9,
+    "India_Kodagu_WesternGhats": {
+        "name": "Kodagu / Madikeri-Makkanduru (Karnataka Western Ghats, India)",
+        "real_origin": "Kodagu District, Western Ghats, Karnataka (India - Aug 2018 Storm)",
+        "lat_range": (12.38, 12.69),
+        "lon_range": (75.46, 75.84),
+        "primary_highway": "SH-27 / Madikeri-Makkanduru Hill Road",
+        "settlements": ["Madikeri", "Makkanduru", "Hattihole", "Mukkodlu"],
     },
-    "India_Joshimath_Chamoli": {
-        "name": "Joshimath / NH-7 Alaknanda Valley (Uttarakhand, India)",
-        "real_origin": "Chamoli District, Garhwal Himalayas, Uttarakhand (India)",
-        "lat_range": (30.50, 30.62),
-        "lon_range": (79.50, 79.64),
-        "primary_highway": "NH-7 (Rishikesh-Badrinath Highway)",
-        "settlements": ["Joshimath", "Marwari", "Helang", "Pipalkoti"],
-        "avg_people_per_building": 4.9,
-    },
-    "India_Uttarkashi_Bhagirathi": {
-        "name": "Uttarkashi / NH-34 Bhagirathi Valley (Uttarakhand, India)",
-        "real_origin": "Uttarkashi District, Garhwal Himalayas, Uttarakhand (India)",
-        "lat_range": (30.68, 30.80),
-        "lon_range": (78.38, 78.52),
-        "primary_highway": "NH-34 (Gangotri National Highway)",
-        "settlements": ["Uttarkashi", "Bhatwari", "Dharali", "Chinyalisaur"],
-        "avg_people_per_building": 4.8,
-    },
-    "India_Wayanad_Meppadi": {
-        "name": "Wayanad / Meppadi-Chooralmala (Kerala Western Ghats, India)",
-        "real_origin": "Meppadi / Wayanad District, Kerala (India - July 30, 2024 Event)",
-        "lat_range": (11.43, 11.52),
-        "lon_range": (76.12, 76.22),
-        "primary_highway": "Chooralmala-Meppadi Mountain Road / SH-59",
-        "settlements": ["Mundakkai", "Chooralmala", "Attamala", "Meppadi"],
-        "avg_people_per_building": 4.4,
+    "Catchment_E_China": {
+        "name": "Hengduan / Plateau Belt (Western China)",
+        "real_origin": "Western China Alpine Highlands",
+        "lat_range": (25.0, 34.0),
+        "lon_range": (95.0, 108.0),
+        "primary_highway": "Alpine Valley Trunk Road",
+        "settlements": ["Mountain Sector"],
     },
 }
 
@@ -268,7 +241,6 @@ def compute_osm_exposure(predicted_mask, catchment_key="Catchment_A_Chimanimani"
 
     osm_buildings = osm_vectors.get("buildings", []) if osm_vectors else []
     osm_highways = osm_vectors.get("highways", []) if osm_vectors else []
-    osm_farmlands = osm_vectors.get("farmland_polygons", []) if osm_vectors else []
     osm_source = osm_vectors.get("source", "No OSM data cached") if osm_vectors else "No OSM data attached"
 
     # Real building spatial intersection
@@ -315,20 +287,6 @@ def compute_osm_exposure(predicted_mask, catchment_key="Catchment_A_Chimanimani"
             affected_road_names.append(hw["name"])
 
     roads_blocked_km = round(blocked_meters / 1000.0, 3)
-    population_at_risk = int(round(buildings_impacted * meta.get("avg_people_per_building", 4.0)))
-
-    # Farmland intersection (centroid/bounding check if mapped)
-    farmland_hit_ha = 0.0
-    if osm_farmlands and scar_pixels > 0:
-        for fm in osm_farmlands:
-            pts = fm["pts_px"]
-            xs = [p[0] for p in pts]
-            ys = [p[1] for p in pts]
-            fx0, fx1 = max(0, int(min(xs))), min(w, int(max(xs)) + 1)
-            fy0, fy1 = max(0, int(min(ys))), min(h, int(max(ys)) + 1)
-            if fx1 > fx0 and fy1 > fy0:
-                farmland_hit_ha += float(np.sum(hazard_bin[fy0:fy1, fx0:fx1])) * (pixel_area_m2 / 10000.0)
-    farmland_damaged_ha = round(min(farmland_hit_ha, total_area_ha), 2)
 
     critical_assets = []
     for rname in affected_road_names[:3]:
@@ -336,30 +294,24 @@ def compute_osm_exposure(predicted_mask, catchment_key="Catchment_A_Chimanimani"
     if buildings_impacted > 0:
         critical_assets.append(f"{buildings_impacted} Mapped OSM Building Footprint(s) in Hazard Path")
 
-    # Standard NDMA/CPWD unit cost valuation strictly over real intersected OSM assets
-    b_loss = buildings_impacted * 0.35
-    r_loss = roads_blocked_km * 1.85
-    f_loss = farmland_damaged_ha * 0.10
-    total_loss_cr = round(b_loss + r_loss + f_loss, 2)
-
     if scar_pixels == 0:
         severity = "None"
-        action = "Normal Vigilance"
+        action = "Normal Monitoring"
         evacuate = False
         status = "SAFE"
     else:
         status = "HAZARD_DETECTED"
         if total_area_ha > 5.0 or buildings_impacted >= 5 or roads_blocked_km >= 0.3:
-            severity = "CRITICAL / SEVERE"
-            action = "Immediate Evacuation & Corridor Blockade Advisory"
+            severity = "CRITICAL / HIGH"
+            action = "High Priority Slope Watch & Road Corridor Alert"
             evacuate = True
         elif total_area_ha > 1.5 or buildings_impacted >= 1 or roads_blocked_km > 0.05:
-            severity = "HIGH HAZARD"
-            action = "Early Warning Broadcast & Road Diversion"
+            severity = "ELEVATED HAZARD"
+            action = "Targeted Multi-Temporal Inspection & Corridor Advisory"
             evacuate = True
         else:
-            severity = "MODERATE / LOCALIZED"
-            action = "Slope Sensor Monitoring & Maintenance Check"
+            severity = "LOCALIZED"
+            action = "Localized Terrain Monitoring"
             evacuate = False
 
     return {
@@ -374,13 +326,7 @@ def compute_osm_exposure(predicted_mask, catchment_key="Catchment_A_Chimanimani"
         "total_osm_buildings_in_patch": len(osm_buildings),
         "total_osm_highways_in_patch": len(osm_highways),
         "buildings_impacted": buildings_impacted,
-        "population_at_risk": population_at_risk,
         "roads_blocked_km": roads_blocked_km,
-        "farmland_damaged_ha": farmland_damaged_ha,
-        "economic_damage_cr": total_loss_cr,
-        "building_damage_cr": round(b_loss, 2),
-        "road_damage_cr": round(r_loss, 2),
-        "farmland_damage_cr": round(f_loss, 2),
         "affected_road_names": affected_road_names,
         "critical_assets": critical_assets,
         "impacted_building_boxes": impacted_building_boxes,

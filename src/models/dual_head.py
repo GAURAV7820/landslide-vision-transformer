@@ -33,7 +33,7 @@ if TORCH_AVAILABLE:
                 nn.GELU(),
             )
             self.head = nn.Sequential(
-                nn.Dropout(0.25),
+                nn.Dropout(0.35),
                 nn.Linear(128 + 32, 48),
                 nn.GELU(),
                 nn.Linear(48, 1),
@@ -57,10 +57,10 @@ if TORCH_AVAILABLE:
             self.block = nn.Sequential(
                 nn.Conv2d(in_ch, out_ch, kernel_size=3, padding=1, bias=False),
                 nn.GroupNorm(num_g, out_ch),
-                nn.ReLU(inplace=True),
+                nn.GELU(),
                 nn.Conv2d(out_ch, out_ch, kernel_size=3, padding=1, bias=False),
                 nn.GroupNorm(num_g, out_ch),
-                nn.ReLU(inplace=True)
+                nn.GELU()
             )
 
         def forward(self, x):
@@ -85,24 +85,31 @@ if TORCH_AVAILABLE:
             self.up1 = nn.ConvTranspose2d(d2, d1, kernel_size=2, stride=2)   # 32x32 -> 64x64
             self.conv1 = ConvBlock(d1 + d1, d1)
 
-            # Final 4x upsampling from 64x64 to 256x256 fused with high-res 256x256 stem
-            self.up_final = nn.Sequential(
-                nn.ConvTranspose2d(d1, d1 // 2, kernel_size=2, stride=2),  # 64x64 -> 128x128
-                nn.GroupNorm(min(8, d1 // 2), d1 // 2),
-                nn.ReLU(inplace=True),
-                nn.ConvTranspose2d(d1 // 2, 16, kernel_size=2, stride=2),   # 128x128 -> 256x256
-                nn.GroupNorm(4, 16),
-                nn.ReLU(inplace=True),
+            # Sharp 2-stage upsampling from 64x64 -> 128x128 -> 256x256 with multi-temporal physics skips (GELU prevents dead ReLU collapse)
+            self.up_128 = nn.Sequential(
+                nn.ConvTranspose2d(d1, 32, kernel_size=2, stride=2),
+                nn.GroupNorm(8, 32),
+                nn.GELU(),
+            )
+            self.conv_128 = ConvBlock(64, 32)
+            self.up_256 = nn.Sequential(
+                nn.ConvTranspose2d(32, 32, kernel_size=2, stride=2),
+                nn.GroupNorm(8, 32),
+                nn.GELU(),
             )
             self.refine_out = nn.Sequential(
+                nn.Conv2d(64, 32, kernel_size=3, padding=1, bias=False),
+                nn.GroupNorm(8, 32),
+                nn.GELU(),
                 nn.Conv2d(32, 16, kernel_size=3, padding=1, bias=False),
                 nn.GroupNorm(4, 16),
-                nn.ReLU(inplace=True),
+                nn.GELU(),
                 nn.Conv2d(16, 1, kernel_size=1),
                 nn.Sigmoid(),
             )
+            nn.init.constant_(self.refine_out[-2].bias, -1.5)
 
-        def forward(self, features, high_res_skip=None):
+        def forward(self, features, high_res_skip=None, half_res_skip=None):
             # features: [s1 (64x64), s2 (32x32), s3 (16x16), s4 (8x8)]
             s1, s2, s3, s4 = features
 
@@ -115,7 +122,12 @@ if TORCH_AVAILABLE:
             x1 = self.up1(x2)
             x1 = self.conv1(torch.cat([x1, s1], dim=1))
 
-            up = self.up_final(x1)
+            x_half = self.up_128(x1)
+            if half_res_skip is None:
+                half_res_skip = torch.zeros_like(x_half)
+            x_half = self.conv_128(torch.cat([x_half, half_res_skip], dim=1))
+
+            up = self.up_256(x_half)
             if high_res_skip is None:
                 high_res_skip = torch.zeros_like(up)
             mask = self.refine_out(torch.cat([up, high_res_skip], dim=1))

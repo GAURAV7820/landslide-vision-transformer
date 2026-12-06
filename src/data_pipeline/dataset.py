@@ -50,12 +50,13 @@ class LandslideDataset(Dataset):
         label = np.float32(data["label"])                     # 0.0 or 1.0
         # Row 0: lead-time survival risk hazard h(t) = exp(-max(0, days_to_event)/50)
         # Row 1: factual post-event physical scar visibility (1.0 iff s2_dates[k] >= event_date)
-        event_targets = np.zeros((2, 4), dtype=np.float32)
+        t_len = int(tensor.shape[1])
+        event_targets = np.zeros((2, t_len), dtype=np.float32)
         if label >= 0.5 and "metadata_json" in data:
             meta = json.loads(str(data["metadata_json"]))
             ev = meta.get("event_date", "")
             s2_dates = meta.get("s2_dates", [])
-            if ev and len(s2_dates) == 4:
+            if ev and len(s2_dates) == t_len:
                 try:
                     ev_dts = [datetime.fromisoformat(s.strip()) for s in str(ev).split(",") if s.strip()]
                     ev_dt = max(ev_dts)
@@ -132,6 +133,22 @@ def get_dataloaders(data_dir="./data/processed", batch_size=4, num_workers=0, re
     )
 
     return train_loader, test_loader
+
+
+def split_dual_horizon(tensors):
+    """
+    Splits a 5-window tensor `(B, 11, 5, H, W)` or `(11, 5, H, W)` into two 4-frame views:
+      - x_pre: indices [0, 1, 2, 3] = [T-6M, T-3M, T-1M, T-1W] (100% Pure Pre-Event Prediction)
+      - x_seg: indices [0, 1, 3, 4] = [T-6M, T-3M, T-1W, Post-Event] (Early Warning + Post-Event Verification)
+    Falls back to `(tensors, tensors)` for legacy 4-window tensors.
+    """
+    t_dim = -3
+    n_t = tensors.shape[t_dim]
+    if n_t < 5:
+        return tensors, tensors
+    x_pre = tensors[..., :4, :, :]
+    x_seg = tensors[..., [0, 1, 3, 4], :, :]
+    return x_pre, x_seg
 
 
 def build_causal_prefix_batch(tensors, masks, labels, event_flags=None):
