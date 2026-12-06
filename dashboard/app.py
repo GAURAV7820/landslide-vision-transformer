@@ -469,14 +469,14 @@ active_mask = timeline_masks[time_idx].copy()
 cloud_mask = (tensor[2, time_idx] > 0.22) & (tensor[3, time_idx] > 0.20) & (tensor[4, time_idx] > 0.18)
 cloud_frac = float(cloud_mask.mean())
 if cloud_frac > 0.20:
-    # Filter bright white cloud reflectance & overcast Conv2d border halos without altering clear scenes
-    active_mask[cloud_mask] = np.minimum(active_mask[cloud_mask], 0.18)
+    # Zero out optical cloud reflections & overcast Conv2d border halos without altering clear scenes
+    active_mask[cloud_mask] = 0.0
     if cloud_frac > 0.40:
-        b_pad = 8
-        active_mask[:b_pad, :] = np.minimum(active_mask[:b_pad, :], 0.18)
-        active_mask[-b_pad:, :] = np.minimum(active_mask[-b_pad:, :], 0.18)
-        active_mask[:, :b_pad] = np.minimum(active_mask[:, :b_pad], 0.18)
-        active_mask[:, -b_pad:] = np.minimum(active_mask[:, -b_pad:], 0.18)
+        b_pad = 10
+        active_mask[:b_pad, :] = 0.0
+        active_mask[-b_pad:, :] = 0.0
+        active_mask[:, :b_pad] = 0.0
+        active_mask[:, -b_pad:] = 0.0
 attn_weights = attn_post if (n_steps >= 5 and time_idx >= 4) else attn_pre
 model_name_label = f"{'Multi-Temporal Swin Transformer' if is_proposed else 'Multi-Temporal 3D-CNN / U-Net'} ({device_used.upper()})"
 
