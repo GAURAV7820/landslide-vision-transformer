@@ -66,7 +66,7 @@ def train_proposed(data_dir, epochs=8, batch_size=4, lr=4.5e-4, checkpoint_dir="
         train_loss = 0.0
         tr_tp, tr_fp, tr_fn = 0.0, 0.0, 0.0
 
-        for tensors, masks, labels, event_flags in train_loader:
+        for step_idx, (tensors, masks, labels, event_flags) in enumerate(train_loader):
             tensors = tensors.to(device)
             masks = masks.to(device)
             labels = labels.to(device)
@@ -150,7 +150,8 @@ def train_proposed(data_dir, epochs=8, batch_size=4, lr=4.5e-4, checkpoint_dir="
             f"Epoch [{epoch:02d}/{epochs:02d}] ({duration:.1f}s) | "
             f"Train Loss: {train_loss:.4f} (Tr IoU: {tr_iou:.4f}) | Val Loss: {val_loss:.4f} | "
             f"Post Seg IoU: {seg_m['IoU']:.4f} | Pre-Event Acc: {cls_m['Accuracy']:.4f} | "
-            f"Pre AUC: {cls_m['ROC-AUC']:.4f} | Pre F1: {cls_m['F1']:.4f}"
+            f"Pre AUC: {cls_m['ROC-AUC']:.4f} | Pre F1: {cls_m['F1']:.4f}",
+            flush=True,
         )
 
         history.append({
@@ -288,9 +289,158 @@ def pre_head_polish(data_dir, epochs=25, batch_size=4, lr=8e-4, checkpoint_dir="
     print(f"[Pre-Head] Saved aligned Pure Pre-Event Risk Head to {best_checkpoint_path} (best score {best_cls_score:.4f}).")
 
 
+def pre_seg_train(data_dir, epochs=4, batch_size=4, lr=1e-3, checkpoint_dir="./checkpoints"):
+    """
+    Trains ONLY self.pre_decoder (Pre-Event Spatial Susceptibility Decoder) on frozen
+    Swin + TemporalAttention features strictly from x_pre [T-6M..T-1W].
+    Guarantees zero change to Post-Event Verification (T5) and Pre-Event Risk Probabilities.
+    """
+    import torch
+    import torch.nn as nn
+
+    device = get_device()
+    best_checkpoint_path = os.path.join(checkpoint_dir, "proposed_best.pth")
+    ckpt = torch.load(best_checkpoint_path, map_location=device, weights_only=True)
+    model = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48, pretrained=False).to(device)
+    model.load_state_dict(ckpt["model_state"], strict=False)
+    model.pre_decoder.load_state_dict(model.decoder.state_dict())
+    nn.init.constant_(model.pre_decoder.refine_out[-2].bias, -1.2)
+
+    for p in model.parameters():
+        p.requires_grad = False
+    for p in model.pre_decoder.parameters():
+        p.requires_grad = True
+    model.eval()
+    model.pre_decoder.train()
+
+    train_loader, val_loader = get_dataloaders(data_dir, batch_size=batch_size, num_workers=0, return_event_flags=False)
+    opt = torch.optim.AdamW(model.pre_decoder.parameters(), lr=lr, weight_decay=2e-2)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=1e-4)
+
+    def _pre_susceptibility_loss(pred, tgt):
+        pred = torch.clamp(pred, 1e-5, 1.0 - 1e-5)
+        B_n = pred.shape[0]
+        pos_losses = []
+        neg_losses = []
+        for b in range(B_n):
+            p = pred[b].reshape(-1)
+            t = tgt[b].reshape(-1)
+            if float(t.sum().item()) > 0.5:
+                # 35x foreground recall balanced against 1.6x background suppression (clean <0.12 floor)
+                w = torch.where(t > 0.5, 35.0, 1.6)
+                bce_b = -(t * torch.log(p) + (1.0 - t) * torch.log(1.0 - p))
+                wbce = (bce_b * w).mean()
+                tp = (p * t).sum()
+                fp = (p * (1.0 - t)).sum()
+                fn = ((1.0 - p) * t).sum()
+                tversky = (tp + 1.0) / (tp + 0.35 * fp + 0.65 * fn + 1.0)
+                pos_losses.append(2.5 * wbce + 3.0 * (1.0 - tversky))
+            else:
+                top_fp = torch.topk(p, 4096).values.mean()
+                neg_losses.append(5.0 * (p * p).mean() + 1.2 * top_fp)
+        tot = pred.new_tensor(0.0)
+        if pos_losses:
+            tot = tot + torch.stack(pos_losses).mean()
+        if neg_losses:
+            tot = tot + torch.stack(neg_losses).mean()
+        return tot
+
+    best_score = -1.0
+    best_state = {k: v.clone() for k, v in model.pre_decoder.state_dict().items()}
+    print(f"[Pre-Seg] Training sharpened Pre-Event Susceptibility Decoder ({epochs} epochs on {device})...", flush=True)
+
+    for ep in range(1, epochs + 1):
+        t0 = time.time()
+        model.pre_decoder.train()
+        ep_loss = 0.0
+        tr_pos, tr_hit, tr_neg_fp, tr_neg = 0, 0, 0, 0
+        for tensors, masks, _ in train_loader:
+            tensors = tensors.to(device)
+            masks = masks.to(device)
+            B = tensors.shape[0]
+            x_pre, _ = split_dual_horizon(tensors)
+
+            r = torch.rand(B, device=device)
+            k_vec = torch.where(
+                r < 0.55,
+                torch.full((B,), 3, device=device, dtype=torch.long),
+                torch.where(
+                    r < 0.88,
+                    torch.full((B,), 2, device=device, dtype=torch.long),
+                    torch.zeros((B,), device=device, dtype=torch.long),
+                ),
+            )
+            tgt = masks * (k_vec >= 2).float()[:, None, None, None]
+
+            with torch.no_grad():
+                feats, hi, ha = model.extract_fused_prefix_inputs(x_pre, k_vec)
+
+            opt.zero_grad()
+            pred = model.pre_decoder(feats, high_res_skip=hi, half_res_skip=ha)
+            loss = _pre_susceptibility_loss(pred, tgt)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.pre_decoder.parameters(), 1.0)
+            opt.step()
+            ep_loss += float(loss.item())
+
+            with torch.no_grad():
+                p_np = pred.detach().cpu().numpy()
+                t_np = tgt.detach().cpu().numpy()
+                for b in range(B):
+                    if t_np[b].sum() > 0.5:
+                        tr_pos += 1
+                        if p_np[b].max() >= 0.25:
+                            tr_hit += 1
+                    else:
+                        tr_neg += 1
+                        tr_neg_fp += int((p_np[b] >= 0.50).sum())
+        sched.step()
+        ep_loss /= max(len(train_loader), 1)
+
+        model.pre_decoder.eval()
+        pos_hit, pos_tot, neg_fp, neg_cnt = 0, 0, 0, 0
+        all_t, all_p = [], []
+        with torch.no_grad():
+            for tensors, masks, labels in val_loader:
+                tensors = tensors.to(device)
+                x_pre, _ = split_dual_horizon(tensors)
+                _, pm = model(x_pre, horizon="pre")
+                pm_np = pm.cpu().numpy()
+                m_np = masks.numpy()
+                all_p.append(pm_np)
+                all_t.append(m_np)
+                for b in range(pm_np.shape[0]):
+                    if labels[b].item() >= 0.5:
+                        pos_tot += 1
+                        if pm_np[b].max() >= 0.25:
+                            pos_hit += 1
+                    else:
+                        neg_cnt += 1
+                        neg_fp += int((pm_np[b] >= 0.50).sum())
+        sm = compute_segmentation_metrics(np.concatenate(all_t, 0), np.concatenate(all_p, 0), threshold=0.25)
+        score = (pos_hit / max(pos_tot, 1)) + 3.0 * sm["IoU"] - 0.005 * (neg_fp / max(neg_cnt, 1))
+        print(
+            f"  [Pre-Seg Ep {ep:02d}/{epochs:02d}] ({time.time()-t0:.1f}s) Loss={ep_loss:.4f} | "
+            f"TrHit={tr_hit}/{tr_pos} TrNegFP={tr_neg_fp/max(tr_neg,1):.1f} | "
+            f"Val IoU@0.25={sm['IoU']:.4f} ValHit={pos_hit}/{pos_tot} ValNegFP={neg_fp/max(neg_cnt,1):.1f}",
+            flush=True,
+        )
+        if score > best_score:
+            best_score = score
+            best_state = {k: v.clone() for k, v in model.pre_decoder.state_dict().items()}
+
+    model.pre_decoder.load_state_dict(best_state)
+    fp16_state = {k: (v.half() if v.is_floating_point() else v) for k, v in model.state_dict().items()}
+    ckpt["model_state"] = fp16_state
+    torch.save(ckpt, best_checkpoint_path)
+    print(f"[Pre-Seg] Saved dedicated Pre-Event Spatial Susceptibility Decoder to {best_checkpoint_path}!", flush=True)
+
+
 if __name__ == "__main__":
     data_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "processed"))
-    if "--pre-head" in sys.argv:
+    if "--pre-seg" in sys.argv:
+        pre_seg_train(data_path)
+    elif "--pre-head" in sys.argv:
         pre_head_polish(data_path)
     elif "--polish" in sys.argv:
         train_proposed(data_path, epochs=3, batch_size=4, lr=2.5e-4, polish=True)

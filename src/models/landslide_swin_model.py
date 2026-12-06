@@ -34,9 +34,12 @@ if TORCH_AVAILABLE:
             self.fusion_s3 = TemporalAttentionFusion(embed_dim=embed_dim * 4, num_heads=6)
             self.fusion_s4 = TemporalAttentionFusion(embed_dim=embed_dim * 8, num_heads=8)
 
-            # 3. Dual-Head Decoders
+            # 3. Dual-Head Decoders (Post-Event Scar Verification + Pre-Event Spatial Susceptibility)
             self.classifier = RiskClassificationHead(in_features=embed_dim * 8, phys_features=12)
             self.decoder = FeaturePyramidSegmentationDecoder(
+                feature_dims=[embed_dim, embed_dim * 2, embed_dim * 4, embed_dim * 8]
+            )
+            self.pre_decoder = FeaturePyramidSegmentationDecoder(
                 feature_dims=[embed_dim, embed_dim * 2, embed_dim * 4, embed_dim * 8]
             )
 
@@ -112,15 +115,16 @@ if TORCH_AVAILABLE:
             feats = self.encoder(x_time)
             return feats, x, x_delta, phys_maps, phys_summary
 
-        def forward(self, x, return_attention=False):
+        def forward(self, x, return_attention=False, horizon="post"):
             """
             Args:
                 x: Multi-temporal tensor of shape (B, C, T, H, W)
                    where C=11, T=4, H=256, W=256
                 return_attention: If True, returns real learned temporal attention weights (B, T)
+                horizon: 'post' uses scar verification decoder (T5); 'pre' uses Pre-Event spatial susceptibility decoder (T1..T4)
             Returns:
                 risk_prob: (B, 1) Landslide risk probability in [0, 1]
-                seg_mask:  (B, 1, 256, 256) Pixel-level failure segmentation mask in [0, 1]
+                seg_mask:  (B, 1, 256, 256) Pixel-level hazard/susceptibility mask in [0, 1]
                 (optional) attn_weights: (B, T) Mean temporal attention across scales
             """
             B, _, T, H, W = x.shape
@@ -154,7 +158,8 @@ if TORCH_AVAILABLE:
 
             # Dual-Head Outputs
             risk_prob = self.classifier(s4_fused, phys_summary=phys_summary)
-            seg_mask = self.decoder(
+            active_decoder = self.pre_decoder if horizon == "pre" else self.decoder
+            seg_mask = active_decoder(
                 [s1_fused, s2_fused, s3_fused, s4_fused],
                 high_res_skip=high_res_skip,
                 half_res_skip=half_res_skip,
@@ -164,7 +169,34 @@ if TORCH_AVAILABLE:
                 return risk_prob, seg_mask, attn_avg
             return risk_prob, seg_mask
 
-        def forward_train_with_prefix(self, x, prefix_indices):
+        def extract_fused_prefix_inputs(self, x, k):
+            """Extracts frozen Swin + TemporalAttention inputs up to causal step k for Pre-Event decoder training."""
+            B, _, T, H, W = x.shape
+            (s0, s_half, s1, s2, s3, s4), _, _, _, _ = self._encode_causal(x)
+            s0_t = s0.view(B, T, s0.shape[1], H, W)
+            sh_t = s_half.view(B, T, s_half.shape[1], s_half.shape[2], s_half.shape[3])
+            s1_t = s1.view(B, T, s1.shape[1], s1.shape[2], s1.shape[3])
+            s2_t = s2.view(B, T, s2.shape[1], s2.shape[2], s2.shape[3])
+            s3_t = s3.view(B, T, s3.shape[1], s3.shape[2], s3.shape[3])
+            s4_t = s4.view(B, T, s4.shape[1], s4.shape[2], s4.shape[3])
+
+            idx = torch.arange(T, device=x.device).unsqueeze(0).expand(B, T)
+            k_dev = k.to(x.device)
+            pref_idx = torch.minimum(idx, k_dev.unsqueeze(1).expand(B, T))
+            b_idx = torch.arange(B, device=x.device).unsqueeze(1)
+            b1 = torch.arange(B, device=x.device)
+
+            fused_feats = [
+                self.fusion_s1(s1_t[b_idx, pref_idx]),
+                self.fusion_s2(s2_t[b_idx, pref_idx]),
+                self.fusion_s3(s3_t[b_idx, pref_idx]),
+                self.fusion_s4(s4_t[b_idx, pref_idx]),
+            ]
+            high_res_p = s0_t[b1, k_dev] + 0.5 * (s0_t[b1, k_dev] - s0_t[:, 0])
+            half_res_p = sh_t[b1, k_dev] + 0.5 * (sh_t[b1, k_dev] - sh_t[:, 0])
+            return fused_feats, high_res_p, half_res_p
+
+        def forward_train_with_prefix(self, x, prefix_indices, return_prefix_mask=False):
             """
             Single-pass training helper: encodes all T=4 frames once, then evaluates both full sequence
             and per-sample causal prefixes (reusing exact identical frame features up to k).
@@ -188,9 +220,10 @@ if TORCH_AVAILABLE:
                 half_res_skip=half_res_full,
             )
 
-            # Build prefix index tensor [B, T] clamping t > k to k (evaluate causal risk head cheaply in feature space)
+            # Build prefix index tensor [B, T] clamping t > k to k (evaluate causal prefix cleanly in feature space)
             idx = torch.arange(T, device=x.device).unsqueeze(0).expand(B, T)
-            k_col = prefix_indices.to(x.device).unsqueeze(1).expand(B, T)
+            k_dev = prefix_indices.to(x.device)
+            k_col = k_dev.unsqueeze(1).expand(B, T)
             pref_idx = torch.minimum(idx, k_col)
 
             b_idx = torch.arange(B, device=x.device).unsqueeze(1)
@@ -198,11 +231,28 @@ if TORCH_AVAILABLE:
 
             # Build causal physical summary up to prefix k cleanly
             phys_pref = self._hotspot_stats(
-                x_causal, x_delta, phys_maps[:, 0], phys_maps[:, 1], phys_maps[:, 2], k_indices=prefix_indices
+                x_causal, x_delta, phys_maps[:, 0], phys_maps[:, 1], phys_maps[:, 2], k_indices=k_dev
             )
 
-            risk_pref = self.classifier(self.fusion_s4(s4_p), phys_summary=phys_pref)
-            return risk_full, mask_full, risk_pref
+            s4_p_fused = self.fusion_s4(s4_p)
+            risk_pref = self.classifier(s4_p_fused, phys_summary=phys_pref)
+            if not return_prefix_mask:
+                return risk_full, mask_full, risk_pref
+
+            b1 = torch.arange(B, device=x.device)
+            high_res_p = s0_t[b1, k_dev] + 0.5 * (s0_t[b1, k_dev] - s0_t[:, 0])
+            half_res_p = sh_t[b1, k_dev] + 0.5 * (sh_t[b1, k_dev] - sh_t[:, 0])
+            mask_pref = self.decoder(
+                [
+                    self.fusion_s1(s1_t[b_idx, pref_idx]),
+                    self.fusion_s2(s2_t[b_idx, pref_idx]),
+                    self.fusion_s3(s3_t[b_idx, pref_idx]),
+                    s4_p_fused,
+                ],
+                high_res_skip=high_res_p,
+                half_res_skip=half_res_p,
+            )
+            return risk_full, mask_full, risk_pref, mask_pref
 else:
     class LandslideSwinModel:
         pass

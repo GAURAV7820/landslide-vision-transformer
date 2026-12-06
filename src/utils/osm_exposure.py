@@ -219,7 +219,7 @@ def fetch_real_osm_vectors(min_lat, min_lon, max_lat, max_lon, h=256, w=256, tim
     }
 
 
-def compute_osm_exposure(predicted_mask, catchment_key="Catchment_A_Chimanimani", pixel_size_m=10.0, osm_vectors=None):
+def compute_osm_exposure(predicted_mask, catchment_key="Catchment_A_Chimanimani", pixel_size_m=10.0, osm_vectors=None, threshold=0.5):
     """
     Computes GIS infrastructure exposure strictly by intersecting the predicted landslide
     hazard mask with REAL OpenStreetMap buildings and roads stored in `osm_vectors`.
@@ -232,7 +232,7 @@ def compute_osm_exposure(predicted_mask, catchment_key="Catchment_A_Chimanimani"
 
     h, w = mask.shape
     meta = CATCHMENT_METADATA.get(catchment_key, next(iter(CATCHMENT_METADATA.values())))
-    hazard_bin = mask > 0.5
+    hazard_bin = mask >= threshold
     scar_pixels = int(np.sum(hazard_bin))
     pixel_area_m2 = pixel_size_m * pixel_size_m
     total_area_m2 = scar_pixels * pixel_area_m2

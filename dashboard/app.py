@@ -433,8 +433,10 @@ def run_causal_inference(npz_path, is_prop, ckpt_path, ckpt_mtime):
             inp = t_sub.unsqueeze(0).to(device)
 
             if is_prop and k == 3:
-                p_prob, p_mask, w_attn = m(inp, return_attention=True)
+                p_prob, p_mask, w_attn = m(inp, return_attention=True, horizon="pre")
                 attn_pre = w_attn.squeeze(0).cpu().numpy().tolist()
+            elif is_prop:
+                p_prob, p_mask = m(inp, horizon="pre")
             else:
                 p_prob, p_mask = m(inp)
 
@@ -444,7 +446,7 @@ def run_causal_inference(npz_path, is_prop, ckpt_path, ckpt_mtime):
         if arr_norm.shape[1] >= 5:
             inp_seg = x_seg.unsqueeze(0).to(device)
             if is_prop:
-                _, p_mask_post, w_attn_post = m(inp_seg, return_attention=True)
+                _, p_mask_post, w_attn_post = m(inp_seg, return_attention=True, horizon="post")
                 attn_post = w_attn_post.squeeze(0).cpu().numpy().tolist()
             else:
                 _, p_mask_post = m(inp_seg)
@@ -472,7 +474,12 @@ attn_weights = attn_post if (n_steps >= 5 and time_idx >= 4) else attn_pre
 model_name_label = f"{'Multi-Temporal Swin Transformer' if is_proposed else 'Multi-Temporal 3D-CNN / U-Net'} ({device_used.upper()})"
 
 osm_vectors = meta_patch.get("osm")
-osm_report = compute_osm_exposure(active_mask, selected_catchment, osm_vectors=osm_vectors)
+is_pre_horizon = n_steps >= 5 and time_idx < 4
+# Pre-Event Watch displays spatial susceptibility (>=0.19) when Regional Pre-Event Risk >= 50%;
+# Post-Event (T5) & Stable Pre-Event terrain enforce strict 0.50 verification threshold.
+pre_watch_lo = 0.19 if (is_pre_horizon and active_prob >= 0.50) else (0.25 if not is_pre_horizon else 0.50)
+osm_thresh = 0.19 if (is_pre_horizon and active_prob >= 0.50) else 0.50
+osm_report = compute_osm_exposure(active_mask, selected_catchment, osm_vectors=osm_vectors, threshold=osm_thresh)
 
 
 # -------------------------------------------------------------
@@ -518,7 +525,7 @@ top_c1.metric(
     "T5: INTACT (0 ha)" if is_t5_intact else ("HIGH" if active_prob >= 0.5 else "LOW"),
     delta_color="normal" if is_t5_intact else ("inverse" if active_prob >= 0.5 else "normal"),
 )
-top_c2.metric("Predicted Scar Area", f"{osm_report['scar_area_ha']:.2f} ha", f"{osm_report['scar_pixels']} px")
+top_c2.metric("Pre-Event Hazard Zone" if is_pre_horizon else "Predicted Scar Area", f"{osm_report['scar_area_ha']:.2f} ha", f"{osm_report['scar_pixels']} px" if not is_pre_horizon else f"{osm_report['scar_pixels']} watch px")
 top_c3.metric("🏠 OSM Footprint Overlap", f"{bldg_danger} / {osm_report['total_osm_buildings_in_patch']}", f"{roads_hit_km:.2f} km roads" if roads_hit_km > 0 else "No mapped road overlap", delta_color="inverse" if (bldg_danger > 0 or roads_hit_km > 0) else "normal")
 top_c4.metric("15-Day ERA5 Rain", f"{float(np.mean(tensor[9, time_idx])):.1f} mm", s2_dates[time_idx])
 top_c5.metric("Real Origin", real_region_name.split("(")[0].split(",")[0].strip())
@@ -634,8 +641,7 @@ with tab1:
 
         with res_col2:
             st.markdown("**Predicted Hazard Map**")
-            is_pre_horizon = n_steps >= 5 and time_idx < 4
-            watch_lo = 0.08 if (is_pre_horizon and active_prob >= 0.50) else 0.25
+            watch_lo = pre_watch_lo
             fig_mask, ax_mask = plt.subplots(figsize=(4, 4))
             ax_mask.set_facecolor("#fff5f0")
             rgba_map = np.ones((active_mask.shape[0], active_mask.shape[1], 4), dtype=np.float32)
@@ -657,11 +663,11 @@ with tab1:
             ax_mask.imshow(rgba_map)
             crit_px = int(crit_m.sum())
             watch_px = int(watch_m.sum())
-            if crit_px == 0 and watch_px < 25:
+            if crit_px == 0 and watch_px < 15:
                 if not is_pre_horizon and active_prob >= 0.50:
                     box_msg = "PRE-EVENT WATCH ONLY\nVerified Intact at T5 (0.00 ha Scar)"
                 elif active_prob >= 0.50:
-                    note_cld = "SAR + Cloud-Gap Watch Active" if cloud_frac >= 0.45 else "No Surface Rupture Yet"
+                    note_cld = "SAR + Cloud-Gap Watch Active" if cloud_frac >= 0.45 else "Regional Pre-Event Risk Elevated"
                     box_msg = f"HIGH RISK WATCH\n({note_cld} | Peak: {active_mask.max():.2f})"
                 else:
                     note_intact = f"Monsoon Cloud ({cloud_frac * 100:.0f}%) — SAR Verified" if cloud_frac >= 0.45 else f"Peak Prob: {active_mask.max():.2f}"
@@ -688,7 +694,7 @@ with tab1:
             plt.axis("off")
             fig_mask.tight_layout()
             _render_fig(fig_mask)
-            watch_str = f"Amber {watch_lo:.2f}–0.49 (Watch {watch_px} px)"
+            watch_str = f"Amber {watch_lo:.2f}–0.49 (Watch {watch_px} px)" if watch_lo < 0.50 else "Watch 0 px (Stable)"
             st.caption(f"Red ≥0.50 ({crit_px} px) / {watch_str} | Peak: {active_mask.max():.2f}{iou_note}")
 
         with res_col3:
@@ -874,10 +880,16 @@ with tab3:
         fig_osm, ax_osm = plt.subplots(figsize=(6, 6))
         ax_osm.imshow(rgb_disp)
 
-        if active_mask.max() >= 0.50:
+        if active_mask.max() >= osm_thresh:
             hazard_overlay = np.zeros((256, 256, 4), dtype=np.float32)
-            hazard_overlay[..., 0] = 1.0
-            hazard_overlay[..., 3] = np.where(active_mask >= 0.50, np.clip(active_mask * 0.72, 0.35, 0.75), 0.0)
+            is_crit = active_mask >= 0.50
+            is_watch = (active_mask >= osm_thresh) & (~is_crit)
+            hazard_overlay[is_crit, 0] = 1.0
+            hazard_overlay[is_crit, 3] = np.clip(active_mask[is_crit] * 0.72, 0.38, 0.78)
+            hazard_overlay[is_watch, 0] = 0.98
+            hazard_overlay[is_watch, 1] = 0.62
+            hazard_overlay[is_watch, 2] = 0.08
+            hazard_overlay[is_watch, 3] = 0.55
             ax_osm.imshow(hazard_overlay)
 
         real_hws = osm_vectors.get("highways", []) if osm_vectors else []

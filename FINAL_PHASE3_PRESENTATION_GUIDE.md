@@ -10,8 +10,8 @@
 ## 🛡️ 1. Complete Transparency Matrix (Examiner Question-Proof!)
 
 1. **Dual-Horizon Temporal Separation (`100% Zero Leakage`):**
-   - **Prediction (`T-6M → T-3M → T-1M → T-1W`, Windows `0..3`):** All 4 windows are acquired **strictly before** the event date (`40/40 Chimanimani`, `40/40 Hiroshima`, `40/40 Italy`, `3/3 Kodagu` GT). Risk probabilities come exclusively from pre-event passes.
-   - **Segmentation (`Pre-Event Watch` on `T1..T4` + `T5 Post-Event Verification`):** Evaluates `[T-6M, T-3M, T-1W, Post-Event]` at `T5` to compute exact pixel **IoU vs Ground Truth** and intersect predicted scars with real **OpenStreetMap** buildings & roads.
+   - **Prediction (`T-6M → T-3M → T-1M → T-1W`, Windows `0..3`):** All 4 windows are acquired **strictly before** the event date (`40/40 Chimanimani`, `40/40 Hiroshima`, `40/40 Italy`, `3/3 Kodagu` GT). Risk probabilities and Pre-Event Watch Susceptibility maps (`pre_decoder`, Holdout `T-1W IoU@0.20 = 0.0427`) come exclusively from pre-event passes.
+   - **Segmentation (`T5 Post-Event Verification`):** Evaluates `[T-6M, T-3M, T-1W, Post-Event]` at `T5` via `decoder` to compute exact pixel **IoU vs Ground Truth** and intersect predicted scars with real **OpenStreetMap** buildings & roads.
 2. **Real Multi-Sensor Inputs:** Sentinel-1 RTC/GRD (`VV`, `VH`), Sentinel-2 L2A (`B02–B12`), Copernicus DEM & terrain slope, Open-Meteo historical ERA5 15-day rainfall, and live OSM API v0.6 / Overpass vectors.
 3. **India Ground-Truth Validation:** 3 Kodagu 2018 disaster tiles paired with published shapefile polygons (`Landslide_polygons.shp`, 217 polygons) + 3 verified 0-slide mountain controls in the same district.
 4. **Scope Discipline:** Downstream socio-economic loss valuation (`₹ Crores`) and casualty/population projections belong to the final deployment phase and are cleanly excluded from this technical remote-sensing system.

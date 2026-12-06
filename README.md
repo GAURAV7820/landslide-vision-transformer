@@ -14,8 +14,8 @@
 This project delivers an end-to-end **Multi-Temporal Satellite Deep Learning Early Warning & Scar Verification System** built strictly on genuine multi-temporal Earth Observation, historical reanalysis weather, and OpenStreetMap infrastructure layers — with **zero label leakage, zero hardcoded benchmarks, and zero synthetic SAR/road overlays**:
 
 1. **Dual-Horizon 5-Window Protocol (`11 x 5 x 256 x 256` Tensors across `298` Real Patches):**
-   - **Pre-Event Forecasting Path (`T-6M → T-3M → T-1M → T-1W`, Windows `0..3`):** All 4 input frames precede `event_date` (`s2_dates < event_date` & `s1_dates < event_date`). The **Risk Classification Head** operates exclusively on this pure pre-event sequence — zero post-event data ever leaks into prediction.
-   - **Spatial Segmentation Path (`T1..T4` Watch + `T5` Post-Event Verification `[0, 1, 3, 4]`):** Generates causal pre-event watch heatmaps prior to failure and sharp post-disaster failure delineation (`IoU vs GT` + real OpenStreetMap spatial intersection) at `T5`.
+   - **Pre-Event Forecasting Path (`T-6M → T-3M → T-1M → T-1W`, Windows `0..3`):** All 4 input frames precede `event_date` (`s2_dates < event_date` & `s1_dates < event_date`). Both the **Risk Classification Head** and a dedicated **Pre-Event Spatial Susceptibility Decoder (`pre_decoder`)** operate strictly on this pre-event sequence (Holdout `T-1W` Watch `IoU@0.20 = 0.0427`; `T-1M` Cls `Acc = 60.00% / AUC = 0.6042`) — zero post-event leakage.
+   - **Post-Event Verification Path (`T5`, Windows `[0, 1, 3, 4]`):** Sharpens final failure boundary delineation (`IoU@0.50 vs GT`) via `decoder` and intersects predicted zones with real **OpenStreetMap** geometries.
 2. **Global Multi-Temporal Dataset (`Sen12Landslides`, Nature Scientific Data 2025 + Open-Meteo ERA5 + Real OSM):**
    - **Training (`252` patches):** Catchment A (`Chimanimani`: 70), Catchment B (`Hiroshima`: 72), Catchment C (`Italy`: 70), Catchment E (`China`: 40).
    - **Unseen Geographic Hold-Out (`40` patches):** Catchment D (`Kyrgyzstan Tian Shan Belt`).
@@ -24,7 +24,7 @@ This project delivers an end-to-end **Multi-Temporal Satellite Deep Learning Ear
      - **3 Disaster Sites** (`Madikeri`, `Makkanduru`, `Hattihole`) paired with `Landslide_polygons.shp` ground truth (`217` polygons).
      - **3 Confirmed 0-Slide Mountain Controls** (`West Ridge`, `South Forest`, `Southeast Hills`) for strict false-positive testing.
 4. **Architecture & Loss:**
-   - **Hierarchical Multi-Temporal Swin Transformer (`LandslideSwinModel`):** ImageNet-1K Pretrained **Swin-Tiny** (`swin_t`) + multi-scale Residual Physics Pyramid (`SAR VV/VH`, `dVV/dVH`, `Slope`, `DEM`, `NDVI/dNDVI`, `NDWI/dNDWI`) + Cross-Temporal Q-K-V Attention Fusion + Dual Heads (`GELU` Risk Classifier & Feature Pyramid Decoder).
+   - **Hierarchical Multi-Temporal Swin Transformer (`LandslideSwinModel`):** ImageNet-1K Pretrained **Swin-Tiny** (`swin_t`) + multi-scale Residual Physics Pyramid (`SAR VV/VH`, `dVV/dVH`, `Slope`, `DEM`, `NDVI/dNDVI`, `NDWI/dNDWI`) + Cross-Temporal Q-K-V Attention Fusion + Three Outputs (`GELU` Risk Classifier, Pre-Event Susceptibility `pre_decoder`, and Post-Event Scar `decoder`).
    - **Hard-FP Compound Loss (`CompoundLandslideLoss`):** Combines Focal Loss, Soft Dice Loss, Positive-Tile Hard-FP Suppression, and Negative-Tile Peak Suppression.
 
 *(Scope Note: Downstream socio-economic valuation in ₹ Crores and human population/casualty modeling are scoped for the final deployment phase and excluded from this technical remote-sensing release.)*

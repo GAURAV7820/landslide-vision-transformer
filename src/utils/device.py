@@ -12,6 +12,9 @@ def get_device():
     """
     try:
         import torch
+        forced = os.environ.get("LANDSLIDE_DEVICE", "").strip().lower()
+        if forced:
+            return torch.device(forced)
         if torch.backends.mps.is_available():
             # Enable fallback to CPU for unsupported MPS operators if needed
             os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")

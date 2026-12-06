@@ -46,7 +46,11 @@ def _evaluate_model_horizon(model, dataset, device, prefix_t=3, horizon="pre", b
                     for future_t in range(prefix_t + 1, 4):
                         t_sub[:, :, future_t] = x_pre[:, :, prefix_t]
 
-            p_prob, p_mask = model(t_sub.to(device))
+            inp = t_sub.to(device)
+            if hasattr(model, "pre_decoder"):
+                p_prob, p_mask = model(inp, horizon=("post" if horizon == "seg_post" else "pre"))
+            else:
+                p_prob, p_mask = model(inp)
             all_probs.extend(p_prob.view(-1).cpu().tolist())
             all_pred_masks.append(p_mask.cpu().numpy())
             all_masks.append(masks.numpy())
@@ -57,7 +61,8 @@ def _evaluate_model_horizon(model, dataset, device, prefix_t=3, horizon="pre", b
     y_c_true = np.array(all_labels)
     y_c_prob = np.array(all_probs)
 
-    seg = compute_segmentation_metrics(y_m_true, y_m_pred, threshold=0.50)
+    seg_thresh = 0.50 if horizon == "seg_post" else 0.20
+    seg = compute_segmentation_metrics(y_m_true, y_m_pred, threshold=seg_thresh)
     cls = compute_classification_metrics(y_c_true, y_c_prob, threshold=0.50)
 
     return {
