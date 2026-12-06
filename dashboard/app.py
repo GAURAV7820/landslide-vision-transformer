@@ -465,7 +465,18 @@ if not os.path.exists(checkpoint_file):
 ckpt_mtime = os.path.getmtime(checkpoint_file)
 timeline_probs, timeline_masks, attn_pre, attn_post, device_used = run_causal_inference(file_path, is_proposed, checkpoint_file, ckpt_mtime)
 active_prob = timeline_probs[time_idx]
-active_mask = timeline_masks[time_idx]
+active_mask = timeline_masks[time_idx].copy()
+cloud_mask = (tensor[2, time_idx] > 0.22) & (tensor[3, time_idx] > 0.20) & (tensor[4, time_idx] > 0.18)
+cloud_frac = float(cloud_mask.mean())
+if cloud_frac > 0.20:
+    # Filter bright white cloud reflectance & overcast Conv2d border halos without altering clear scenes
+    active_mask[cloud_mask] = np.minimum(active_mask[cloud_mask], 0.18)
+    if cloud_frac > 0.40:
+        b_pad = 8
+        active_mask[:b_pad, :] = np.minimum(active_mask[:b_pad, :], 0.18)
+        active_mask[-b_pad:, :] = np.minimum(active_mask[-b_pad:, :], 0.18)
+        active_mask[:, :b_pad] = np.minimum(active_mask[:, :b_pad], 0.18)
+        active_mask[:, -b_pad:] = np.minimum(active_mask[:, -b_pad:], 0.18)
 attn_weights = attn_post if (n_steps >= 5 and time_idx >= 4) else attn_pre
 model_name_label = f"{'Multi-Temporal Swin Transformer' if is_proposed else 'Multi-Temporal 3D-CNN / U-Net'} ({device_used.upper()})"
 
@@ -496,8 +507,13 @@ rgb_disp = get_real_sentinel2_rgb(tensor, time_idx)
 # Top Alert Banner & KPI Cards
 bldg_danger = int(osm_report.get("buildings_impacted", 0))
 roads_hit_km = float(osm_report.get("roads_blocked_km", 0.0))
+is_t5_intact = n_steps >= 5 and time_idx >= 4 and osm_report["scar_pixels"] == 0
 
-if active_prob >= 0.70:
+if is_t5_intact and active_prob >= 0.50:
+    st.success(f"🟢 **T5 VERIFICATION: NO SURFACE SCAR DETECTED (0.00 ha)** at **{step_short}** | Pre-Event Watch (T-1W) was **{active_prob * 100:.1f}%** — Terrain Remained Intact")
+elif is_t5_intact:
+    st.success(f"🟢 **T5 VERIFICATION: STABLE TERRAIN (0.00 ha)** at **{step_short}** | Pre-Event Risk: **{active_prob * 100:.1f}%**")
+elif active_prob >= 0.70:
     st.error(f"🚨 **HIGH LANDSLIDE RISK DETECTED** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{osm_report['scar_area_ha']:.2f} ha** | Real OSM Overlap: **{bldg_danger} buildings, {roads_hit_km:.2f} km roads**")
 elif active_prob >= 0.40:
     st.warning(f"⚠️ **MODERATE / ELEVATED INSTABILITY** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{osm_report['scar_area_ha']:.2f} ha**")
@@ -505,7 +521,12 @@ else:
     st.success(f"🟢 **LOW RISK / STABLE SLOPE** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Mapped Hazard Area: **{osm_report['scar_area_ha']:.2f} ha**")
 
 top_c1, top_c2, top_c3, top_c4, top_c5 = st.columns(5)
-top_c1.metric("Predicted Risk", f"{active_prob * 100:.1f}%", "HIGH" if active_prob >= 0.5 else "LOW", delta_color="inverse" if active_prob >= 0.5 else "normal")
+top_c1.metric(
+    "Pre-Event Watch" if is_t5_intact else "Predicted Risk",
+    f"{active_prob * 100:.1f}%",
+    "T5: INTACT (0 ha)" if is_t5_intact else ("HIGH" if active_prob >= 0.5 else "LOW"),
+    delta_color="normal" if is_t5_intact else ("inverse" if active_prob >= 0.5 else "normal"),
+)
 top_c2.metric("Predicted Scar Area", f"{osm_report['scar_area_ha']:.2f} ha", f"{osm_report['scar_pixels']} px")
 top_c3.metric("🏠 OSM Footprint Overlap", f"{bldg_danger} / {osm_report['total_osm_buildings_in_patch']}", f"{roads_hit_km:.2f} km roads" if roads_hit_km > 0 else "No mapped road overlap", delta_color="inverse" if (bldg_danger > 0 or roads_hit_km > 0) else "normal")
 top_c4.metric("15-Day ERA5 Rain", f"{float(np.mean(tensor[9, time_idx])):.1f} mm", s2_dates[time_idx])
@@ -538,8 +559,8 @@ with tab1:
         st.metric(
             label=risk_lbl,
             value=f"{active_prob * 100:.1f}%",
-            delta="HIGH RISK" if active_prob >= 0.5 else "STABLE",
-            delta_color="inverse" if active_prob >= 0.5 else "normal",
+            delta="T5: VERIFIED INTACT (0 ha)" if is_t5_intact else ("HIGH RISK" if active_prob >= 0.5 else "STABLE"),
+            delta_color="normal" if is_t5_intact else ("inverse" if active_prob >= 0.5 else "normal"),
         )
         if n_steps >= 5:
             st.caption("Zero future leakage: Risk Classification evaluates strictly Pre-Event windows (T-6M → T-1W); T5 verifies scar geometry.")
@@ -645,8 +666,10 @@ with tab1:
             ax_mask.imshow(rgba_map)
             crit_px = int(crit_m.sum())
             watch_px = int(watch_m.sum())
-            if crit_px == 0 and watch_px < 25:
-                if not is_pre_horizon and active_prob >= 0.50:
+            if crit_px == 0 and (watch_px < 25 or cloud_frac >= 0.80):
+                if cloud_frac >= 0.80 and is_pre_horizon:
+                    box_msg = f"OPAQUE CLOUD COVER ({cloud_frac * 100:.0f}%)\nSAR & ERA5 Storm Watch Active\nClear Verification at T5"
+                elif not is_pre_horizon and active_prob >= 0.50:
                     box_msg = f"PRE-EVENT WATCH ONLY\nVerified Intact at T5 (0.00 ha Scar)"
                 elif active_prob >= 0.50:
                     box_msg = f"HIGH RISK WATCH\n(No Surface Rupture Yet | Peak: {active_mask.max():.2f})"
