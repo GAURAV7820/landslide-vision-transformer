@@ -41,8 +41,12 @@ def _eval_config(model, dataset, device, zero_sar=False, static_t0=False, batch_
                     x[:, :, t] = x[:, :, 0]
 
             x_pre, x_seg = split_dual_horizon(x)
-            p_prob_pre, _ = model(x_pre.to(device))
-            _, p_mask_seg = model(x_seg.to(device))
+            if hasattr(model, "pre_decoder"):
+                p_prob_pre, _ = model(x_pre.to(device), horizon="pre")
+                _, p_mask_seg = model(x_seg.to(device), horizon="post")
+            else:
+                p_prob_pre, _ = model(x_pre.to(device))
+                _, p_mask_seg = model(x_seg.to(device))
             all_probs.extend(p_prob_pre.view(-1).cpu().tolist())
             all_pred_masks.append(p_mask_seg.cpu().numpy())
             all_masks.append(masks.numpy())

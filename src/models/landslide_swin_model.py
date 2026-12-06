@@ -44,18 +44,25 @@ if TORCH_AVAILABLE:
             )
 
         @staticmethod
+        def _causal_cloud_fill(x):
+            """Causally fills overcast optical pixels (B02..B12) from latest clear prior pre-event frame."""
+            x_clean = x.clone()
+            T = x_clean.shape[2]
+            for t in range(1, T):
+                cld = (x_clean[:, 2, t] > 1.0) & (x_clean[:, 3, t] > 0.8) & (x_clean[:, 4, t] > 0.6)
+                if cld.any():
+                    mask_c = cld.unsqueeze(1).expand(-1, 6, -1, -1)
+                    x_clean[:, 2:8, t] = torch.where(mask_c, x_clean[:, 2:8, t - 1], x_clean[:, 2:8, t])
+            return x_clean
+
+        @staticmethod
         def _hotspot_stats(x, x_delta, ndvi, d_ndvi, ndwi, k_indices=None):
-            """Extracts 12-d causal terrain, rainfall, and spatial hotspot SAR/NDVI change summary."""
+            """Extracts 12-d causal domain-invariant terrain, relative rain, and spatial hotspot SAR/NDVI summary."""
             B, _, T, _, _ = x.shape
             if k_indices is None:
                 k_1d = torch.full((B,), T - 1, device=x.device, dtype=torch.long)
-                rain_peak = x[:, 9].amax(dim=(1, 2, 3))
             else:
                 k_1d = k_indices.to(x.device)
-                idx = torch.arange(T, device=x.device).unsqueeze(0).expand(B, T)
-                k_col = k_1d.unsqueeze(1).expand(B, T)
-                rain_masked = x[:, 9].masked_fill(idx[:, :, None, None] > k_col[:, :, None, None], float("-inf"))
-                rain_peak = rain_masked.amax(dim=(1, 2, 3))
 
             b1 = torch.arange(B, device=x.device)
             xl = x[b1, :, k_1d]        # (B, 11, H, W)
@@ -69,15 +76,18 @@ if TORCH_AVAILABLE:
             dvv_hot = (xdl[:, 0].abs() * steep_w).flatten(1).topk(1024, dim=1).values.mean(dim=1)
             dvh_hot = (xdl[:, 1].abs() * steep_w).flatten(1).topk(1024, dim=1).values.mean(dim=1)
             dnd_hot = ((-dnd_l) * steep_w).flatten(1).topk(1024, dim=1).values.mean(dim=1)
+            steep_frac = (xl[:, 8] > -0.2).float().mean(dim=(1, 2))
+            relief_std = (xl[:, 10] - xl[:, 10].mean(dim=(1, 2), keepdim=True)).std(dim=(1, 2))
+            rain_delta = (xl[:, 9] - x[:, 9, 0]).mean(dim=(1, 2))
 
             return torch.stack([
                 xl[:, 0].mean(dim=(1, 2)),
                 xl[:, 1].mean(dim=(1, 2)),
                 xl[:, 8].mean(dim=(1, 2)),
-                xl[:, 8].amax(dim=(1, 2)),
-                xl[:, 9].mean(dim=(1, 2)),
-                rain_peak,
-                xl[:, 10].mean(dim=(1, 2)),
+                steep_frac,
+                rain_delta,
+                xdl[:, 0].mean(dim=(1, 2)),
+                relief_std,
                 nd_l.mean(dim=(1, 2)),
                 nw_l.mean(dim=(1, 2)),
                 dvv_hot,
@@ -102,18 +112,19 @@ if TORCH_AVAILABLE:
             phys_summary = LandslideSwinModel._hotspot_stats(x, x_delta, ndvi, d_ndvi, ndwi, k_indices=None)
             return x_delta, phys_maps, phys_summary
 
-        def _encode_causal(self, x):
-            """Separates uniform rain scalar from pixel encoder so segmentation relies strictly on SAR/Optical/DEM."""
+        def _encode_causal(self, x, cloud_fill=True):
+            """Separates uniform rain scalar from pixel encoder and causally fills overcast optical pixels."""
             B, C, T, H, W = x.shape
-            x_delta, phys_maps, phys_summary = self._extract_physics_bands(x)
-            x_spatial = x.clone()
+            x_clean = self._causal_cloud_fill(x) if cloud_fill else x
+            x_delta, phys_maps, phys_summary = self._extract_physics_bands(x_clean)
+            x_spatial = x_clean.clone()
             x_spatial[:, 9] = 0.0
             xd_spatial = x_delta.clone()
             xd_spatial[:, 9] = 0.0
             x_aug = torch.cat([x_spatial, xd_spatial, phys_maps], dim=1)
             x_time = x_aug.permute(0, 2, 1, 3, 4).contiguous().view(B * T, C * 2 + 4, H, W)
             feats = self.encoder(x_time)
-            return feats, x, x_delta, phys_maps, phys_summary
+            return feats, x_clean, x_delta, phys_maps, phys_summary
 
         def forward(self, x, return_attention=False, horizon="post"):
             """
@@ -128,7 +139,7 @@ if TORCH_AVAILABLE:
                 (optional) attn_weights: (B, T) Mean temporal attention across scales
             """
             B, _, T, H, W = x.shape
-            (s0, s_half, s1, s2, s3, s4), _, _, _, phys_summary = self._encode_causal(x)
+            (s0, s_half, s1, s2, s3, s4), _, _, _, phys_summary = self._encode_causal(x, cloud_fill=(horizon == "pre"))
 
             # High-res (256x256) and half-res (128x128) skips preserving static Slope/DEM + temporal change
             s0_t = s0.view(B, T, s0.shape[1], H, W)
