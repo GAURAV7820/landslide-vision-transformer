@@ -34,8 +34,8 @@ from src.utils.osm_exposure import fetch_real_osm_vectors
 
 BASE_SEN12_URL = "https://huggingface.co/datasets/paulhoehn/Sen12Landslides/resolve/main"
 
-# Balanced multi-region alignment config (Train: Catchments A, B, C | Unseen Holdout: Catchment D)
-# Tarball pairs verified directly against Hugging Face Sen12Landslides harmonized archives.
+# Balanced multi-region training catchments (A, B, C) from Sen12Landslides;
+# Indian mountain train/hold-out catchments are ingested separately via download_india_real.py.
 CATCHMENT_CONFIGS = [
     {
         "split": "train",
@@ -63,24 +63,6 @@ CATCHMENT_CONFIGS = [
         "s2_parts": [15, 16],
         "target_pos": 40,
         "target_neg": 30,
-    },
-    {
-        "split": "train",
-        "folder": "Catchment_E_China",
-        "inventory": "china",
-        "s1_parts": [2],
-        "s2_parts": [3],
-        "target_pos": 25,
-        "target_neg": 15,
-    },
-    {
-        "split": "test_holdout",
-        "folder": "Catchment_D_Kyrgyzstan",
-        "inventory": "kyrgyzstan1",
-        "s1_parts": [12, 13],
-        "s2_parts": [22, 23],
-        "target_pos": 24,
-        "target_neg": 16,
     },
 ]
 
@@ -353,7 +335,7 @@ def ingest_sen12landslides(processed_dir="./data/processed", clean_old=True):
     print("=" * 75)
 
     if clean_old:
-        for sub in ["train", "test_holdout"]:
+        for sub in ["train"]:
             p = os.path.join(processed_dir, sub)
             if os.path.exists(p):
                 shutil.rmtree(p)

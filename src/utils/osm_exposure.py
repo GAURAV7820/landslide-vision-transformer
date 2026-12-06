@@ -38,13 +38,29 @@ CATCHMENT_METADATA = {
         "primary_highway": "SP / SS Mountain Provincial Corridor",
         "settlements": ["Casola Valsenio", "Modigliana", "Brisighella"],
     },
-    "Catchment_D_Kyrgyzstan": {
-        "name": "Kyrgyzstan (Tian Shan / Pamir-Alay Alpine Belt)",
-        "real_origin": "Southern Kyrgyzstan, Tian Shan Range (Hold-Out Test Zone)",
-        "lat_range": (40.50, 41.35),
-        "lon_range": (72.70, 73.85),
-        "primary_highway": "M41 Bishkek-Osh Mountain Highway",
-        "settlements": ["Uzgen", "Jalal-Abad Foothills", "Mailuu-Suu"],
+    "Catchment_D_India_Kodagu_West": {
+        "name": "Kodagu West / Western Ghats (Karnataka, India - Train)",
+        "real_origin": "Western Kodagu District, Karnataka (Western Ghats, India)",
+        "lat_range": (12.39, 12.69),
+        "lon_range": (75.46, 75.71),
+        "primary_highway": "SH-27 / Kodagu Western Ghats Corridor",
+        "settlements": ["Bhagamandala", "Talacauvery", "Napoklu"],
+    },
+    "India_Kodagu_East_Holdout": {
+        "name": "Kodagu East / Western Ghats (Karnataka, India - Unseen Hold-Out)",
+        "real_origin": "Eastern Kodagu District, Karnataka (Unseen Indian Hold-Out)",
+        "lat_range": (12.39, 12.69),
+        "lon_range": (75.72, 75.84),
+        "primary_highway": "NH-275 / Madikeri-Makkanduru Mountain Highway",
+        "settlements": ["Madikeri", "Makkanduru", "Hattihole", "Kushalnagar Hills"],
+    },
+    "India_Sikkim_Himalayas": {
+        "name": "Southern Sikkim / Eastern Himalayas (Sikkim, India - Unseen Hold-Out)",
+        "real_origin": "Southern Sikkim & Gangtok Basin, Eastern Himalayas (India)",
+        "lat_range": (27.15, 27.58),
+        "lon_range": (88.20, 88.72),
+        "primary_highway": "NH-10 / Gangtok-Singtam Himalayan Highway",
+        "settlements": ["Gangtok", "Singtam", "Dzongu", "Namchi"],
     },
     "India_Kodagu_WesternGhats": {
         "name": "Kodagu / Madikeri-Makkanduru (Karnataka Western Ghats, India)",
@@ -53,14 +69,6 @@ CATCHMENT_METADATA = {
         "lon_range": (75.46, 75.84),
         "primary_highway": "SH-27 / Madikeri-Makkanduru Hill Road",
         "settlements": ["Madikeri", "Makkanduru", "Hattihole", "Mukkodlu"],
-    },
-    "Catchment_E_China": {
-        "name": "Hengduan / Plateau Belt (Western China)",
-        "real_origin": "Western China Alpine Highlands",
-        "lat_range": (25.0, 34.0),
-        "lon_range": (95.0, 108.0),
-        "primary_highway": "Alpine Valley Trunk Road",
-        "settlements": ["Mountain Sector"],
     },
 }
 

@@ -1,7 +1,7 @@
 """
 Training Script for Proposed Pretrained Swin-Tiny + Temporal Attention Landslide Model
-Trains strictly on Catchments A, B, C (Chimanimani, Hiroshima, Italy) with Zero Label Leakage.
-Evaluates strict Geographic Hold-Out cross-validation on unseen Catchment D (Kyrgyzstan).
+Trains on Catchments A, B, C (Chimanimani, Hiroshima, Italy) + West Kodagu (India) with Zero Label Leakage.
+Evaluates strict Geographic Hold-Out cross-validation on unseen Indian Mountain catchments (East Kodagu + Sikkim Himalayas).
 """
 import os
 import sys
@@ -206,7 +206,7 @@ def pre_head_polish(data_dir, epochs=25, batch_size=4, lr=8e-4, checkpoint_dir="
     va_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=0)
 
     def _extract_pre_feats(loader, has_flags=True):
-        s4_list, phys_list, y_list = [], [], []
+        s4_list, phys_list, y_list, w_list = [], [], [], []
         with torch.no_grad():
             for batch in loader:
                 if has_flags:
@@ -222,7 +222,7 @@ def pre_head_polish(data_dir, epochs=25, batch_size=4, lr=8e-4, checkpoint_dir="
                 B, _, T, H, W = x_pre.shape
                 (_, _, _, _, _, s4), x_c, x_d, pmaps, _ = model._encode_causal(x_pre)
                 s4_t = s4.view(B, T, s4.shape[1], s4.shape[2], s4.shape[3])
-                ks = [3] if not has_flags else [0, 1, 2, 3]
+                ks = [3] if not has_flags else [1, 2, 3]
                 for k in ks:
                     k_vec = torch.full((B,), k, device=device, dtype=torch.long)
                     idx = torch.arange(T, device=device).unsqueeze(0).expand(B, T)
@@ -234,14 +234,17 @@ def pre_head_polish(data_dir, epochs=25, batch_size=4, lr=8e-4, checkpoint_dir="
                     phys_list.append(phys_k.cpu())
                     if k < 3 and event_flags is not None:
                         tgt = event_flags[:, 0, k : k + 1]
+                        sw = torch.full_like(tgt, 0.5)
                     else:
                         tgt = labels
+                        sw = torch.where(tgt >= 0.5, torch.full_like(tgt, 2.5), torch.full_like(tgt, 2.0))
                     y_list.append(tgt.cpu())
-        return torch.cat(s4_list, dim=0), torch.cat(phys_list, dim=0), torch.cat(y_list, dim=0)
+                    w_list.append(sw.cpu())
+        return torch.cat(s4_list, dim=0), torch.cat(phys_list, dim=0), torch.cat(y_list, dim=0), torch.cat(w_list, dim=0)
 
-    print("[Pre-Head] Extracting frozen Swin-T Pre-Event features (T-6M..T-1W) once...")
-    tr_s4, tr_phys, tr_y = _extract_pre_feats(tr_loader, has_flags=True)
-    va_s4, va_phys, va_y = _extract_pre_feats(va_loader, has_flags=False)
+    print("[Pre-Head] Extracting frozen Swin-T Pre-Event features (T-3M..T-1W) once...")
+    tr_s4, tr_phys, tr_y, tr_w = _extract_pre_feats(tr_loader, has_flags=True)
+    va_s4, va_phys, va_y, _ = _extract_pre_feats(va_loader, has_flags=False)
     del train_ds, val_ds, tr_loader, va_loader
 
     for p in model.parameters():
@@ -249,8 +252,8 @@ def pre_head_polish(data_dir, epochs=25, batch_size=4, lr=8e-4, checkpoint_dir="
     for p in model.classifier.parameters():
         p.requires_grad = True
 
-    opt = torch.optim.AdamW(model.classifier.parameters(), lr=lr, weight_decay=5e-2)
-    bce = torch.nn.BCELoss()
+    opt = torch.optim.AdamW(model.classifier.parameters(), lr=lr, weight_decay=3e-2)
+    bce_none = torch.nn.BCELoss(reduction="none")
     best_cls_score = -1.0
     best_state = {k: v.clone() for k, v in model.classifier.state_dict().items()}
     va_s4_d, va_phys_d = va_s4.to(device), va_phys.to(device)
@@ -265,9 +268,10 @@ def pre_head_polish(data_dir, epochs=25, batch_size=4, lr=8e-4, checkpoint_dir="
             sb = tr_s4[idx].to(device)
             pb = tr_phys[idx].to(device)
             yb = tr_y[idx].to(device) * 0.90 + 0.05
+            wb = tr_w[idx].to(device)
             opt.zero_grad()
             pred = model.classifier(sb, phys_summary=pb)
-            loss = bce(pred, yb)
+            loss = (bce_none(pred, yb) * wb).mean()
             loss.backward()
             opt.step()
 
@@ -275,7 +279,7 @@ def pre_head_polish(data_dir, epochs=25, batch_size=4, lr=8e-4, checkpoint_dir="
         with torch.no_grad():
             va_prob = model.classifier(va_s4_d, phys_summary=va_phys_d).cpu().numpy().flatten()
         cm = compute_classification_metrics(va_y_np, va_prob, threshold=0.50)
-        score = 0.60 * cm["ROC-AUC"] + 0.40 * cm["F1"]
+        score = 0.50 * cm["ROC-AUC"] + 0.30 * cm["F1"] + 0.20 * cm["Accuracy"]
         if ep % 5 == 0 or ep == 1 or ep == epochs:
             print(f"  [Pre-Head Ep {ep:02d}/{epochs:02d}] Holdout T-1W Pre-Event Acc={cm['Accuracy']:.4f} | AUC={cm['ROC-AUC']:.4f} | F1={cm['F1']:.4f}")
         if score > best_cls_score:

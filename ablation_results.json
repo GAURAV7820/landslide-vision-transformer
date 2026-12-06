@@ -1,46 +1,46 @@
 [
     {
         "configuration": "1. Full Proposed Network (Swin ViT + Temp Attn + Sentinel-1 SAR + Sentinel-2 + DEM + ERA5)",
-        "accuracy": 0.475,
-        "roc_auc": 0.3464,
-        "precision": 0.56,
-        "recall": 0.5833,
-        "f1_score": 0.5714,
-        "iou": 0.0456,
-        "fnr": 0.4167,
-        "finding": "Full 11-channel multi-temporal model achieves IoU 0.0456, Accuracy 47.5%, and FNR 41.7%."
+        "accuracy": 0.5208,
+        "roc_auc": 0.5,
+        "precision": 0.6571,
+        "recall": 0.6765,
+        "f1_score": 0.6667,
+        "iou": 0.2987,
+        "fnr": 0.3235,
+        "finding": "Full 11-channel multi-temporal model achieves IoU 0.2987, Accuracy 52.1%, and FNR 32.4%."
     },
     {
         "configuration": "2. Ablation A: Without Sentinel-1 SAR (Optical + DEM + ERA5 Only)",
         "accuracy": 0.5,
-        "roc_auc": 0.4245,
-        "precision": 0.6,
+        "roc_auc": 0.4895,
+        "precision": 0.7083,
         "recall": 0.5,
-        "f1_score": 0.5455,
-        "iou": 0.0438,
+        "f1_score": 0.5862,
+        "iou": 0.2912,
         "fnr": 0.5,
-        "finding": "Removing Sentinel-1 VV/VH backscatter shifts Hold-Out IoU to 0.0438 and FNR to 50.0%."
+        "finding": "Removing Sentinel-1 VV/VH backscatter shifts Hold-Out IoU to 0.2912 and FNR to 50.0%."
     },
     {
         "configuration": "3. Ablation B: Without Temporal Change (Static Early Observation T1 Repeated)",
-        "accuracy": 0.4,
-        "roc_auc": 0.4271,
+        "accuracy": 0.2917,
+        "roc_auc": 0.6324,
         "precision": 0.0,
         "recall": 0.0,
         "f1_score": 0.0,
-        "iou": 0.0027,
+        "iou": 0.0,
         "fnr": 1.0,
-        "finding": "Removing pre-event-to-trigger temporal progression drops Hold-Out IoU to 0.0027 and Recall to 0.0%."
+        "finding": "Removing pre-event-to-trigger temporal progression drops Hold-Out IoU to 0.0000 and Recall to 0.0%."
     },
     {
         "configuration": "4. Baseline Reference: Multi-Temporal 3D-CNN / U-Net",
-        "accuracy": 0.525,
-        "roc_auc": 0.4714,
-        "precision": 0.5714,
-        "recall": 0.8333,
-        "f1_score": 0.678,
+        "accuracy": 0.7292,
+        "roc_auc": 0.5504,
+        "precision": 0.7333,
+        "recall": 0.9706,
+        "f1_score": 0.8354,
         "iou": 0.0,
-        "fnr": 0.1667,
-        "finding": "Convolutional U-Net baseline achieves IoU 0.0000 and Accuracy 52.5% on unseen Catchment D."
+        "fnr": 0.0294,
+        "finding": "Convolutional U-Net baseline achieves IoU 0.0000 and Accuracy 72.9% on unseen Indian hold-out."
     }
 ]

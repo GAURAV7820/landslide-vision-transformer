@@ -37,12 +37,12 @@ def _render_fig(fig):
 
 def _pass_sensor_df(tensor, s2_dates, s1_dates, window_roles, time_idx):
     """Builds a per-pass physical sensor summary DataFrame for interactive Altair charts."""
-    n_steps = min(len(s2_dates), int(tensor.shape[1]))
-    short_names = ["T-6M", "T-3M", "T-1M", "T-1W", "Post"]
+    n_steps = min(len(s2_dates), int(tensor.shape[1]), 4)
+    short_names = ["T-6M", "T-3M", "T-1M", "T-1W"]
     rows = []
     for i in range(n_steps):
         ndvi_i = compute_ndvi(tensor[5, i], tensor[4, i])
-        tag = short_names[i] if n_steps >= 5 and i < len(short_names) else f"T{i+1}"
+        tag = short_names[i] if i < len(short_names) else f"T{i+1}"
         rows.append({
             "Pass": f"{tag} ({s2_dates[i][5:]})",
             "PassShort": tag,
@@ -61,11 +61,7 @@ def _pass_sensor_df(tensor, s2_dates, s1_dates, window_roles, time_idx):
 
 def _build_attention_chart(attn_weights, sensor_df, is_proposed, time_idx=3):
     """Builds a clean academic interactive Altair bar chart for temporal attention weights."""
-    if len(sensor_df) >= 5:
-        idxs = [0, 1, 3, 4] if time_idx >= 4 else [0, 1, 2, 3]
-        df = sensor_df.iloc[idxs].copy()
-    else:
-        df = sensor_df.copy()
+    df = sensor_df.iloc[:4].copy()
     df["WeightPct"] = [round(float(w) * 100.0, 1) for w in attn_weights]
     df["WeightLabel"] = [f"{round(float(w) * 100.0, 1):.1f}%" for w in attn_weights]
     pass_order = list(df["PassShort"])
@@ -221,28 +217,37 @@ CATCHMENT_DISPLAY_MAP = {
         "mission": "ESA Sentinel-1 SAR + Sentinel-2 L2A + Copernicus DEM",
         "benchmark": "Sen12Landslides (Nature Scientific Data 2025) + ERA5 + OSM",
     },
-    "Catchment_E": {
+    "Catchment_D_India": {
         "split": "train",
-        "folder": "Catchment_E_China",
-        "label": "Catchment E: Hengduan / Plateau Mountains (China) [Train]",
-        "region_name": "Western China Alpine Highlands",
-        "trigger": "Tectonic Slope Failure & Monsoon/Melt Trigger",
-        "mission": "ESA Sentinel-1 SAR + Sentinel-2 L2A + Copernicus DEM",
-        "benchmark": "Sen12Landslides (Nature Scientific Data 2025) + ERA5 + OSM",
+        "folder": "Catchment_D_India_Kodagu_West",
+        "label": "🇮🇳 Catchment D: Kodagu West (Western Ghats, India) [Train]",
+        "region_name": "Western Kodagu District, Western Ghats (Karnataka, India)",
+        "trigger": "August 2018 Extreme Western Ghats Monsoon",
+        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
+        "benchmark": "Kodagu 2018 Polygon GT (West Split) + ERA5 + OSM",
     },
-    "Catchment_D": {
+    "India_Kodagu_Holdout": {
         "split": "test_holdout",
-        "folder": "Catchment_D_Kyrgyzstan",
-        "label": "Catchment D: Kyrgyzstan Tian Shan Belt [Unseen Hold-Out]",
-        "region_name": "Southern Kyrgyzstan, Tian Shan Mountains (Unseen Test Zone)",
-        "trigger": "Alpine Tectonic Creep & Seasonal Melt/Rainfall",
-        "mission": "ESA Sentinel-1 SAR + Sentinel-2 L2A + Copernicus DEM",
-        "benchmark": "Sen12Landslides Hold-Out Split + ERA5 + OSM",
+        "folder": "India_Kodagu_East_Holdout",
+        "label": "🇮🇳 Hold-Out: Kodagu East (Western Ghats, India) [Unseen Test]",
+        "region_name": "Eastern Kodagu District, Western Ghats (Unseen Indian Hold-Out)",
+        "trigger": "August 2018 Extreme Western Ghats Monsoon",
+        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
+        "benchmark": "Kodagu 2018 Polygon GT (East Unseen Split) + ERA5 + OSM",
+    },
+    "India_Sikkim_Holdout": {
+        "split": "test_holdout",
+        "folder": "India_Sikkim_Himalayas",
+        "label": "🇮🇳 Hold-Out: Southern Sikkim (Eastern Himalayas, India) [Unseen Test]",
+        "region_name": "Southern Sikkim & Gangtok Basin, Eastern Himalayas (India)",
+        "trigger": "Himalayan Monsoon Slope Failure (2017–2018)",
+        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
+        "benchmark": "Southern Sikkim Zenodo 8169506 GT + ERA5 + OSM",
     },
     "India_Kodagu": {
         "split": "test_india",
         "folder": "India_Kodagu_WesternGhats",
-        "label": "🇮🇳 India GT Study: Kodagu Storm (Karnataka 2018) [With Ground Truth]",
+        "label": "🇮🇳 India Case Study: Kodagu Storm (Karnataka 2018) [Landmark GT]",
         "region_name": "Madikeri / Makkanduru, Kodagu, Karnataka (India)",
         "trigger": "Extreme August 2018 Western Ghats Monsoon Disaster",
         "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
@@ -321,6 +326,7 @@ else:
 
 event_label = event_date if event_date else ("Stable Control Site (No Event)" if has_gt_mask else "Unlabeled Validation Site")
 
+ui_steps = min(int(tensor.shape[1]), 4)
 st.sidebar.markdown(f"""
 ---
 **🛰️ Real Satellite Mission:**  
@@ -329,7 +335,7 @@ st.sidebar.markdown(f"""
 `{real_region_name}`  
 **🌐 Real Coordinates:** `{coord_str}`  
 **📅 Event Date:** `{event_label}`  
-**🗓️ Observation Dates:** `{s2_dates[0]} → {s2_dates[-1]}`  
+**🗓️ Observation Dates:** `{s2_dates[0]} → {s2_dates[ui_steps - 1]}`  
 **⚡ Physical Context:**  
 `{active_meta['trigger']}`  
 **🏆 Source:**  
@@ -344,42 +350,24 @@ model_type = st.sidebar.radio(
 )
 is_proposed = "Proposed" in model_type
 
-# Real Temporal Observation Window Slider
+# Real Temporal Observation Window Slider (Pre-Event T1..T4 only)
 st.sidebar.header("⏱️ Temporal Observation Window")
-n_steps = int(tensor.shape[1])
-if n_steps >= 5:
-    if event_date:
-        window_roles = [
-            "T1 (T-6M): Early Pre-Event Baseline",
-            "T2 (T-3M): Seasonal Pre-Event",
-            "T3 (T-1M): Pre-Trigger Build-Up",
-            "T4 (T-1W): Pre-Event Forecast" if s2_dates[3] < event_date else "T4: Pre/Trigger Pass",
-            "T5 (Post): Event Verification" if s2_dates[4] >= event_date else "T5: Final Pass",
-        ]
-    else:
-        window_roles = [
-            "T1 (T-6M): Early Baseline",
-            "T2 (T-3M): Mid-Season",
-            "T3 (T-1M): Monsoon Peak",
-            "T4 (T-1W): Pre-Forecast Pass",
-            "T5 (Post): Final Verification",
-        ]
-    short_names_ui = ["T1 (T-6M)", "T2 (T-3M)", "T3 (T-1M)", "T4 (T-1W)", "T5 (Post)"]
+n_steps = ui_steps
+if event_date:
+    window_roles = [
+        "T1 (T-6M): Early Pre-Event Baseline",
+        "T2 (T-3M): Seasonal Pre-Event",
+        "T3 (T-1M): Pre-Trigger Build-Up",
+        "T4 (T-1W): Pre-Event Forecast" if s2_dates[3] < event_date else "T4: Pre/Trigger Pass",
+    ]
 else:
-    if event_date:
-        window_roles = []
-        for i in range(4):
-            if s2_dates[i] >= event_date:
-                window_roles.append(f"T{i+1}: Post-Event Window")
-            elif i == 0:
-                window_roles.append("T1: Early Baseline")
-            elif i == 1:
-                window_roles.append("T2: Seasonal Baseline")
-            else:
-                window_roles.append(f"T{i+1}: Pre-Event Pass")
-    else:
-        window_roles = ["T1: Early Baseline", "T2: Mid-Window", "T3: Pre-Trigger Pass", "T4: Final Window"]
-    short_names_ui = ["T1", "T2", "T3", "T4"]
+    window_roles = [
+        "T1 (T-6M): Early Baseline",
+        "T2 (T-3M): Mid-Season",
+        "T3 (T-1M): Monsoon Peak",
+        "T4 (T-1W): Pre-Forecast Pass",
+    ]
+short_names_ui = ["T1 (T-6M)", "T2 (T-3M)", "T3 (T-1M)", "T4 (T-1W)"]
 
 time_step_labels = [f"{window_roles[i]} ({s2_dates[i]})" for i in range(n_steps)]
 time_idx = st.sidebar.select_slider(
@@ -387,7 +375,7 @@ time_idx = st.sidebar.select_slider(
     options=list(range(n_steps)),
     format_func=lambda x: time_step_labels[x],
     value=n_steps - 1,
-    help="T1..T4 (T-6M to T-1W) run 100% Pure Pre-Event Risk Forecasting & Watch Maps. T5 verifies post-event scar segmentation.",
+    help="T1..T4 (T-6M to T-1W) evaluate Pure Pre-Event Landslide Risk Forecasting & Predicted Scar Mask.",
 )
 step_short = f"{short_names_ui[time_idx]} ({s2_dates[time_idx]})"
 
@@ -467,18 +455,16 @@ if not os.path.exists(checkpoint_file):
 ckpt_mtime = os.path.getmtime(checkpoint_file)
 timeline_probs, timeline_masks, attn_pre, attn_post, device_used = run_causal_inference(file_path, is_proposed, checkpoint_file, ckpt_mtime)
 active_prob = timeline_probs[time_idx]
-active_mask = timeline_masks[time_idx]
+active_mask = np.zeros_like(timeline_masks[-1]) if active_prob < 0.50 else timeline_masks[-1]
 cloud_mask = (tensor[2, time_idx] > 0.30) & (tensor[3, time_idx] > 0.27) & (tensor[4, time_idx] > 0.24)
 cloud_frac = float(cloud_mask.mean())
-attn_weights = attn_post if (n_steps >= 5 and time_idx >= 4) else attn_pre
+attn_weights = attn_pre
 model_name_label = f"{'Multi-Temporal Swin Transformer' if is_proposed else 'Multi-Temporal 3D-CNN / U-Net'} ({device_used.upper()})"
 
 osm_vectors = meta_patch.get("osm")
-is_pre_horizon = n_steps >= 5 and time_idx < 4
-# Pre-Event Watch displays spatial susceptibility (>=0.19) when Regional Pre-Event Risk >= 50%;
-# Post-Event (T5) & Stable Pre-Event terrain enforce strict 0.50 verification threshold.
-pre_watch_lo = 0.19 if (is_pre_horizon and active_prob >= 0.50) else (0.25 if not is_pre_horizon else 0.50)
-osm_thresh = 0.19 if (is_pre_horizon and active_prob >= 0.50) else 0.50
+is_pre_horizon = True
+pre_watch_lo = 0.50
+osm_thresh = 0.50
 osm_report = compute_osm_exposure(active_mask, selected_catchment, osm_vectors=osm_vectors, threshold=osm_thresh)
 
 
@@ -505,13 +491,9 @@ rgb_disp = get_real_sentinel2_rgb(tensor, time_idx)
 # Top Alert Banner & KPI Cards
 bldg_danger = int(osm_report.get("buildings_impacted", 0))
 roads_hit_km = float(osm_report.get("roads_blocked_km", 0.0))
-is_t5_intact = n_steps >= 5 and time_idx >= 4 and osm_report["scar_pixels"] == 0
+is_t5_intact = False
 
-if is_t5_intact and active_prob >= 0.50:
-    st.success(f"🟢 **T5 VERIFICATION: NO SURFACE SCAR DETECTED (0.00 ha)** at **{step_short}** | Pre-Event Watch (T-1W) was **{active_prob * 100:.1f}%** — Terrain Remained Intact")
-elif is_t5_intact:
-    st.success(f"🟢 **T5 VERIFICATION: STABLE TERRAIN (0.00 ha)** at **{step_short}** | Pre-Event Risk: **{active_prob * 100:.1f}%**")
-elif active_prob >= 0.70:
+if active_prob >= 0.70:
     st.error(f"🚨 **HIGH LANDSLIDE RISK DETECTED** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{osm_report['scar_area_ha']:.2f} ha** | Real OSM Overlap: **{bldg_danger} buildings, {roads_hit_km:.2f} km roads**")
 elif active_prob >= 0.40:
     st.warning(f"⚠️ **MODERATE / ELEVATED INSTABILITY** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{osm_report['scar_area_ha']:.2f} ha**")
@@ -525,7 +507,7 @@ top_c1.metric(
     "T5: INTACT (0 ha)" if is_t5_intact else ("HIGH" if active_prob >= 0.5 else "LOW"),
     delta_color="normal" if is_t5_intact else ("inverse" if active_prob >= 0.5 else "normal"),
 )
-top_c2.metric("Pre-Event Hazard Zone" if is_pre_horizon else "Predicted Scar Area", f"{osm_report['scar_area_ha']:.2f} ha", f"{osm_report['scar_pixels']} px" if not is_pre_horizon else f"{osm_report['scar_pixels']} watch px")
+top_c2.metric("Predicted Scar Area", f"{osm_report['scar_area_ha']:.2f} ha", f"{osm_report['scar_pixels']} px")
 top_c3.metric("🏠 OSM Footprint Overlap", f"{bldg_danger} / {osm_report['total_osm_buildings_in_patch']}", f"{roads_hit_km:.2f} km roads" if roads_hit_km > 0 else "No mapped road overlap", delta_color="inverse" if (bldg_danger > 0 or roads_hit_km > 0) else "normal")
 top_c4.metric("15-Day ERA5 Rain", f"{float(np.mean(tensor[9, time_idx])):.1f} mm", s2_dates[time_idx])
 top_c5.metric("Real Origin", real_region_name.split("(")[0].split(",")[0].strip())
@@ -549,19 +531,14 @@ with tab1:
 
     with col_left:
         st.markdown("### 1. Pure Pre-Event Risk Forecast")
-        risk_lbl = (
-            f"Pre-Event Forecast Risk (up to T-1W: {s2_dates[3]})"
-            if n_steps >= 5 and time_idx >= 4 else
-            f"Causal Pre-Event Risk ({s2_dates[time_idx]})"
-        )
+        risk_lbl = f"Causal Pre-Event Risk ({s2_dates[time_idx]})"
         st.metric(
             label=risk_lbl,
             value=f"{active_prob * 100:.1f}%",
-            delta="T5: VERIFIED INTACT (0 ha)" if is_t5_intact else ("HIGH RISK" if active_prob >= 0.5 else "STABLE"),
-            delta_color="normal" if is_t5_intact else ("inverse" if active_prob >= 0.5 else "normal"),
+            delta="HIGH RISK" if active_prob >= 0.5 else "STABLE",
+            delta_color="inverse" if active_prob >= 0.5 else "normal",
         )
-        if n_steps >= 5:
-            st.caption("Zero future leakage: Risk Classification evaluates strictly Pre-Event windows (T-6M → T-1W); T5 verifies scar geometry.")
+        st.caption("Zero future leakage: Risk Classification evaluates strictly Pre-Event windows (T-6M → T-1W).")
         st.progress(float(np.clip(active_prob, 0.0, 1.0)))
 
         st.markdown("---")
@@ -573,7 +550,7 @@ with tab1:
         active_pre_idx = min(time_idx, 3)
         for i in range(4):
             r_pct = round(float(timeline_probs[i]) * 100.0, 1)
-            tag = pre_tags[i] if n_steps >= 5 else f"T{i+1}"
+            tag = pre_tags[i]
             traj_rows.append({
                 "Pass": tag,
                 "Order": i,
@@ -626,7 +603,7 @@ with tab1:
         st.altair_chart(_build_attention_chart(attn_weights, sensor_df, is_proposed, time_idx=time_idx), width="stretch")
 
     with col_right:
-        st.markdown("### 4. Real Satellite Terrain vs Predicted Hazard Mask")
+        st.markdown("### 4. Real Satellite Terrain vs Predicted Scar Mask")
         st.caption(f"Side-by-side comparison at real satellite timestamp **{s2_dates[time_idx]}** ({model_name_label}):")
         res_col1, res_col2, res_col3 = st.columns(3)
 
@@ -640,7 +617,7 @@ with tab1:
             st.caption(f"Real 10m B04/B03/B02 ({s2_dates[time_idx]})")
 
         with res_col2:
-            st.markdown("**Predicted Hazard Map**")
+            st.markdown("**Predicted Scar Mask**")
             watch_lo = pre_watch_lo
             fig_mask, ax_mask = plt.subplots(figsize=(4, 4))
             ax_mask.set_facecolor("#fff5f0")
@@ -653,8 +630,8 @@ with tab1:
             if watch_m.any():
                 w_norm = np.clip((active_mask[watch_m] - watch_lo) / max(0.50 - watch_lo, 1e-4), 0.0, 1.0)
                 rgba_map[watch_m, 0] = 0.98
-                rgba_map[watch_m, 1] = 0.78 - 0.30 * w_norm
-                rgba_map[watch_m, 2] = 0.16
+                rgba_map[watch_m, 1] = 0.72 - 0.42 * w_norm
+                rgba_map[watch_m, 2] = 0.14
             if crit_m.any():
                 c_norm = np.clip((active_mask[crit_m] - 0.50) / 0.50, 0.0, 1.0)
                 rgba_map[crit_m, 0] = 0.90 - 0.35 * c_norm
@@ -664,15 +641,14 @@ with tab1:
             crit_px = int(crit_m.sum())
             watch_px = int(watch_m.sum())
             if crit_px == 0 and watch_px < 15:
-                if not is_pre_horizon and active_prob >= 0.50:
-                    box_msg = "PRE-EVENT WATCH ONLY\nVerified Intact at T5 (0.00 ha Scar)"
-                elif active_prob >= 0.50:
+                if active_prob >= 0.50:
                     note_cld = "SAR + Cloud-Gap Watch Active" if cloud_frac >= 0.45 else "Regional Pre-Event Risk Elevated"
                     box_msg = f"HIGH RISK WATCH\n({note_cld} | Peak: {active_mask.max():.2f})"
+                    is_warn_box = True
                 else:
                     note_intact = f"Monsoon Cloud ({cloud_frac * 100:.0f}%) — SAR Verified" if cloud_frac >= 0.45 else f"Peak Prob: {active_mask.max():.2f}"
                     box_msg = f"INTACT TERRAIN (Low Risk)\n{note_intact}"
-                is_warn_box = active_prob >= 0.50
+                    is_warn_box = False
                 ax_mask.text(
                     active_mask.shape[1] * 0.5, active_mask.shape[0] * 0.5,
                     box_msg,
@@ -686,7 +662,7 @@ with tab1:
                     ),
                 )
             iou_note = ""
-            if has_gt_mask and label >= 0.5 and (not event_date or s2_dates[time_idx] >= event_date):
+            if has_gt_mask and label >= 0.5:
                 gt_bin = mask > 0.5
                 pred_bin = active_mask >= 0.5
                 patch_iou = float((pred_bin & gt_bin).sum()) / float((pred_bin | gt_bin).sum() + 1e-6)
@@ -694,8 +670,7 @@ with tab1:
             plt.axis("off")
             fig_mask.tight_layout()
             _render_fig(fig_mask)
-            watch_str = f"Amber {watch_lo:.2f}–0.49 (Watch {watch_px} px)" if watch_lo < 0.50 else "Watch 0 px (Stable)"
-            st.caption(f"Red ≥0.50 ({crit_px} px) / {watch_str} | Peak: {active_mask.max():.2f}{iou_note}")
+            st.caption(f"Red ≥0.50 ({crit_px} px) | Peak: {active_mask.max():.2f}{iou_note}")
 
         with res_col3:
             if has_gt_mask:
@@ -732,11 +707,18 @@ with tab1:
                 _render_fig(fig_gt)
                 st.caption("Indian Validation Target (Unlabeled site — no polygon mask; showing NDVI)")
 
-        st.info(
-            f"💡 **100% Zero-Leakage Causal Summary:** At **{s2_dates[time_idx]}** (15-day ERA5 Rainfall: **{float(np.mean(tensor[9, time_idx])):.1f} mm**, "
-            f"Mean Sentinel-1 VV: **{float(np.mean(tensor[0, time_idx])):.1f} dB**), `{model_name_label}` predicts "
-            f"**{active_prob * 100:.1f}%** risk and **{osm_report['scar_area_ha']:.2f} ha** potential instability."
-        )
+        if is_pre_horizon:
+            st.info(
+                f"💡 **100% Zero-Leakage Causal Summary:** At **{s2_dates[time_idx]}** (15-day ERA5 Rainfall: **{float(np.mean(tensor[9, time_idx])):.1f} mm**, "
+                f"Mean Sentinel-1 VV: **{float(np.mean(tensor[0, time_idx])):.1f} dB**), `{model_name_label}` predicts "
+                f"**{active_prob * 100:.1f}%** risk and **{osm_report['scar_area_ha']:.2f} ha** potential instability."
+            )
+        else:
+            st.info(
+                f"💡 **Post-Event Verification Summary:** At **{s2_dates[time_idx]}** (15-day ERA5 Rainfall: **{float(np.mean(tensor[9, time_idx])):.1f} mm**, "
+                f"Mean Sentinel-1 VV: **{float(np.mean(tensor[0, time_idx])):.1f} dB**), `{model_name_label}` maps "
+                f"**{osm_report['scar_area_ha']:.2f} ha** post-event scar extent (T-1W Pre-Event Risk was **{active_prob * 100:.1f}%**)."
+            )
 
 # TAB 2: Multi-Temporal Remote Sensing Stream
 with tab2:
@@ -972,7 +954,7 @@ with tab4:
 
         tr_p = ev.get("train_proposed_metrics")
         if tr_p:
-            st.markdown("#### 📈 Observed Model Convergence on Training Catchments (Chimanimani, Hiroshima, Italy, China)")
+            st.markdown("#### 📈 Observed Model Convergence on Training Catchments (Chimanimani, Hiroshima, Italy, West Kodagu)")
             tc1, tc2, tc3, tc4 = st.columns(4)
             tc1.metric("Train Classification Acc", f"{tr_p['Accuracy']*100:.1f}%", f"{ev.get('num_train_patches', 0)} patches")
             tc2.metric("Train ROC-AUC", f"{tr_p['ROC-AUC']:.4f}", "Swin + Temp Attn")
@@ -1006,7 +988,7 @@ with tab4:
                 {"Metric": "FNR (Misses)", "Baseline": f"{b_m['FNR']*100:.2f}%", "Proposed": f"{p_m['FNR']*100:.2f}%"},
             ])
             st.dataframe(holdout_table_df, width="stretch", hide_index=True)
-            st.caption("*All numbers computed directly by executing trained PyTorch checkpoints on unseen Catchment D (Kyrgyzstan).*")
+            st.caption(f"*All numbers computed directly by executing trained PyTorch checkpoints on unseen {ev.get('test_catchment', 'Indian Mountain Hold-Out')}.*")
 
         with b_col2:
             st.markdown("#### 📉 Hold-Out Metric Comparison")

@@ -6,7 +6,7 @@ Quantifies exact empirical contribution of:
 3. Ablation B: Without Multi-Temporal Context (Single earliest observation T1 repeated — no change info)
 4. Baseline Reference: Multi-Temporal 3D-CNN / U-Net
 
-Every single metric is computed live via PyTorch inference on unseen Catchment D (Kyrgyzstan).
+Every single metric is computed live via PyTorch inference on unseen Indian Mountain Hold-Out (East Kodagu + Sikkim Himalayas).
 """
 import json
 import os
@@ -65,7 +65,7 @@ def run_ablation_study(data_dir="./data/processed", checkpoint_dir="./checkpoint
     import torch
 
     print("=" * 75)
-    print(" 100% REAL EMPIRICAL ABLATION STUDY (CATCHMENT D: KYRGYZSTAN HOLDOUT)")
+    print(" 100% REAL EMPIRICAL ABLATION STUDY (INDIAN MOUNTAIN HOLDOUT)")
     print("=" * 75)
 
     device = get_device()
@@ -101,7 +101,7 @@ def run_ablation_study(data_dir="./data/processed", checkpoint_dir="./checkpoint
         {
             "configuration": "4. Baseline Reference: Multi-Temporal 3D-CNN / U-Net",
             **m_base,
-            "finding": f"Convolutional U-Net baseline achieves IoU {m_base['iou']:.4f} and Accuracy {m_base['accuracy']*100:.1f}% on unseen Catchment D.",
+            "finding": f"Convolutional U-Net baseline achieves IoU {m_base['iou']:.4f} and Accuracy {m_base['accuracy']*100:.1f}% on unseen Indian hold-out.",
         },
     ]
 

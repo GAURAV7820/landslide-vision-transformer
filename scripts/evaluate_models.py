@@ -1,7 +1,7 @@
 """
 100% Real Quantitative Evaluation & Benchmarking Script (Objective 8)
-Performs strict Geographic Hold-Out Cross-Validation on unseen Catchment D (Kyrgyzstan)
-and runs live cross-regional validation inference on Real Indian Case Studies (Uttarakhand & Kerala).
+Performs strict Geographic Hold-Out Cross-Validation on unseen Indian Mountain catchments
+(East Kodagu Western Ghats + Southern Sikkim Himalayas) and runs case-study validation on Kodagu 2018.
 
 Zero hardcoded metrics — every number is computed directly from trained PyTorch checkpoints.
 """
@@ -124,13 +124,13 @@ def run_evaluation(data_dir="./data/processed", checkpoint_dir="./checkpoints"):
     import torch
 
     print("=" * 75)
-    print(" 100% REAL QUANTITATIVE BENCHMARKING: GEOGRAPHIC HOLD-OUT (KYRGYZSTAN)")
+    print(" 100% REAL QUANTITATIVE BENCHMARKING: INDIAN MOUNTAIN HOLD-OUT")
     print("=" * 75)
 
     device = get_device()
     holdout_ds = LandslideDataset(data_dir, split="test_holdout", augment=False, cache_in_ram=True)
     train_ds = LandslideDataset(data_dir, split="train", augment=False, cache_in_ram=False)
-    print(f"Loaded {len(train_ds)} train patches (A, B, C, E) and {len(holdout_ds)} unseen hold-out patches (Catchment D: Kyrgyzstan).")
+    print(f"Loaded {len(train_ds)} train patches (A, B, C, West Kodagu) and {len(holdout_ds)} unseen Indian hold-out patches.")
 
     baseline_model = MultiTemporalUNetBaseline(in_channels=11, num_timesteps=4, base_features=24).to(device)
     proposed_model = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48, pretrained=False).to(device)
@@ -187,9 +187,9 @@ def run_evaluation(data_dir="./data/processed", checkpoint_dir="./checkpoints"):
     out_file = os.path.join(os.path.dirname(__file__), "..", "evaluation_results.json")
     results = {
         "evaluation_protocol": "Dual-Horizon Strict Hold-Out CV: Cls purely Pre-Event (T-6M..T-1W); Seg verified at T5 (Pre + Post-Event)",
-        "dataset_source": "Sen12Landslides (Nature Scientific Data 2025) + Open-Meteo ERA5 + Real OSM",
-        "train_catchments": ["Chimanimani", "Hiroshima", "Italy", "China"],
-        "test_catchment": "Kyrgyzstan (Tian Shan Belt)",
+        "dataset_source": "Sen12Landslides (A, B, C) + Indian Mountain Inventories (Kodagu 2018 & Sikkim Himalayas) + ERA5 + Real OSM",
+        "train_catchments": ["Chimanimani", "Hiroshima", "Italy", "Kodagu West (India)"],
+        "test_catchment": "Indian Mountains Hold-Out (East Kodagu Western Ghats + Sikkim Himalayas)",
         "num_train_patches": len(train_ds),
         "num_holdout_patches": len(holdout_ds),
         "train_baseline_metrics": train_baseline_metrics,

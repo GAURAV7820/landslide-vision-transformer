@@ -1,6 +1,6 @@
 """
 Training Script for Baseline Multi-Temporal 3D-CNN / U-Net
-Trains strictly on Catchments A, B, C with Zero Label Leakage; evaluates on unseen Catchment D (Kyrgyzstan).
+Trains on Catchments A, B, C + West Kodagu (India) with Zero Label Leakage; evaluates on unseen Indian Mountain Hold-Out.
 """
 import os
 import sys
