@@ -138,16 +138,38 @@ def get_dataloaders(data_dir="./data/processed", batch_size=4, num_workers=0, re
 def split_dual_horizon(tensors):
     """
     Splits a 5-window tensor `(B, 11, 5, H, W)` or `(11, 5, H, W)` into two 4-frame views:
-      - x_pre: indices [0, 1, 2, 3] = [T-6M, T-3M, T-1M, T-1W] (100% Pure Pre-Event Prediction)
-      - x_seg: indices [0, 1, 3, 4] = [T-6M, T-3M, T-1W, Post-Event] (Early Warning + Post-Event Verification)
-    Falls back to `(tensors, tensors)` for legacy 4-window tensors.
+      - x_pre: indices [0, 1, 2, 3] = [T-6M, T-3M, T-1M, T-1W] (100% Pure Pre-Event Prediction),
+        applying overcast optical cloud-gap compositing (`>=45%` bright white cloud -> carry prior clear
+        optical pass while keeping 100% live Sentinel-1 SAR, ERA5 Rainfall & Copernicus DEM intact).
+      - x_seg: indices [0, 1, 3, 4] = [T-6M, T-3M, T-1W, Post-Event] (Post-Event Scar Verification).
+    Falls back cleanly for legacy 4-window tensors.
     """
     t_dim = -3
     n_t = tensors.shape[t_dim]
+    is_torch = TORCH_AVAILABLE and isinstance(tensors, torch.Tensor)
     if n_t < 5:
         return tensors, tensors
-    x_pre = tensors[..., :4, :, :]
+
+    x_pre = tensors[..., :4, :, :].clone() if is_torch else tensors[..., :4, :, :].copy()
     x_seg = tensors[..., [0, 1, 3, 4], :, :]
+
+    def _clean_item(item):
+        for k in range(1, 4):
+            # Standardized thresholds (+1.0, +0.8, +0.6) correspond to raw B02>0.30, B03>0.27, B04>0.24
+            cld = (item[2, k] > 1.0) & (item[3, k] > 0.8) & (item[4, k] > 0.6)
+            frac = float(cld.float().mean().item()) if is_torch else float(np.mean(cld))
+            if frac >= 0.45:
+                if is_torch:
+                    item[2:8, k] = torch.where(cld.unsqueeze(0), item[2:8, k - 1], item[2:8, k])
+                else:
+                    for ch in range(2, 8):
+                        item[ch, k, cld] = item[ch, k - 1, cld]
+
+    if x_pre.ndim == 4:
+        _clean_item(x_pre)
+    else:
+        for b in range(x_pre.shape[0]):
+            _clean_item(x_pre[b])
     return x_pre, x_seg
 
 

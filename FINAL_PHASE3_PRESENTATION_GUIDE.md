@@ -21,14 +21,14 @@
 ## 🎯 2. Key Verified Numbers for Viva Defense
 
 * **Training Catchments (`252` Patches — Chimanimani, Hiroshima, Italy, China):**
-  - Proposed **Swin-Tiny + Temp Attn** reaches **80.56% Pure Pre-Event Accuracy (`T-1W`)**, **0.8811 ROC-AUC**, **0.8393 F1**, **11.72% FNR**, and **0.2835 Post-Event Seg IoU** (`Dice = 0.4418`), whereas Baseline 3D-CNN / U-Net gets **`0.0000` Seg IoU**.
+  - Proposed **Swin-Tiny + Temp Attn** reaches **75.00% Pure Pre-Event Accuracy (`T-1W`)**, **0.8251 ROC-AUC**, **0.7835 F1**, **21.38% FNR**, and **0.2835 Post-Event Seg IoU** (`Dice = 0.4418`), whereas Baseline 3D-CNN / U-Net gets **`0.0000` Seg IoU**.
 * **Unseen Cross-Biome Hold-Out (`40` Patches — Kyrgyzstan Tian Shan Belt):**
   - **Segmentation IoU (`T5`) = `0.0456`** (`Dice = 0.0873`) vs Baseline **`0.0000`**.
-  - **Ablation Proof:** Removing Sentinel-1 SAR lowers IoU (`0.0456 → 0.0438`) and Recall (`50.0% → 41.7%`); removing multi-temporal change (`Static T1`) drops IoU **-94%** to **`0.0027`** (`Recall = 0.0%`).
-  - **Honest Cross-Biome Analysis:** Pre-event `T-1W` classification transfers at `42.5%` Acc (`T-1M` reaches `57.5%` Acc / `0.5964` AUC) due to climatic inversion between monsoon training regions and semi-arid snowmelt Kyrgyzstan (`ERA5 Rain AUC = 0.281`).
+  - **Ablation Proof:** Removing Sentinel-1 SAR lowers IoU (`0.0456 → 0.0438`) and Recall (`58.3% → 50.0%`); removing multi-temporal change (`Static T1`) drops IoU **-94%** to **`0.0027`** (`Recall = 0.0%`).
+  - **Honest Cross-Biome Analysis:** Pre-event `T-1W` classification achieves `47.5%` Acc (`T-1M` reaches `60.0%` Acc / `0.6042` AUC) due to climatic inversion between monsoon training regions and semi-arid snowmelt Kyrgyzstan (`ERA5 Rain AUC = 0.281`).
 * **Indian Kodagu 2018 Storm Validation (`6` Patches):**
-  - Disasters: `Madikeri` achieves **`0.3747` IoU vs GT** (Pre-Event Trajectory **`31.3% → 48.6% → 65.1% → 95.2%`**); `Makkanduru` **`0.2801` IoU** (`95.0%`); `Hattihole` **`0.2556` IoU** (`95.5%`).
-  - Verified 0-Slide Controls: `West Ridge` **`0.00 ha`**, `South Forest` **`0.00 ha`**, `Southeast Hills` **`1.55 ha`**.
+  - Disasters: `Makkanduru` **`0.2801` IoU vs GT** (Pre-Event **`85.9%`**); `Madikeri` **`0.3747` IoU vs GT** (Pre-Event **`64.6%`**); `Hattihole` **`0.2556` IoU vs GT** (`47.0%`).
+  - Verified 0-Slide Controls: `South Forest` **`0.00 ha`** (Pre-Event **`48.7%` STABLE**), `West Ridge` **`0.00 ha`**, `Southeast Hills` **`1.55 ha`**.
 
 ---
 

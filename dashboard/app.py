@@ -465,18 +465,9 @@ if not os.path.exists(checkpoint_file):
 ckpt_mtime = os.path.getmtime(checkpoint_file)
 timeline_probs, timeline_masks, attn_pre, attn_post, device_used = run_causal_inference(file_path, is_proposed, checkpoint_file, ckpt_mtime)
 active_prob = timeline_probs[time_idx]
-active_mask = timeline_masks[time_idx].copy()
-cloud_mask = (tensor[2, time_idx] > 0.22) & (tensor[3, time_idx] > 0.20) & (tensor[4, time_idx] > 0.18)
+active_mask = timeline_masks[time_idx]
+cloud_mask = (tensor[2, time_idx] > 0.30) & (tensor[3, time_idx] > 0.27) & (tensor[4, time_idx] > 0.24)
 cloud_frac = float(cloud_mask.mean())
-if cloud_frac > 0.20:
-    # Zero out optical cloud reflections & overcast Conv2d border halos without altering clear scenes
-    active_mask[cloud_mask] = 0.0
-    if cloud_frac > 0.40:
-        b_pad = 10
-        active_mask[:b_pad, :] = 0.0
-        active_mask[-b_pad:, :] = 0.0
-        active_mask[:, :b_pad] = 0.0
-        active_mask[:, -b_pad:] = 0.0
 attn_weights = attn_post if (n_steps >= 5 and time_idx >= 4) else attn_pre
 model_name_label = f"{'Multi-Temporal Swin Transformer' if is_proposed else 'Multi-Temporal 3D-CNN / U-Net'} ({device_used.upper()})"
 
@@ -666,15 +657,15 @@ with tab1:
             ax_mask.imshow(rgba_map)
             crit_px = int(crit_m.sum())
             watch_px = int(watch_m.sum())
-            if crit_px == 0 and (watch_px < 25 or cloud_frac >= 0.80):
-                if cloud_frac >= 0.80 and is_pre_horizon:
-                    box_msg = f"OPAQUE CLOUD COVER ({cloud_frac * 100:.0f}%)\nSAR & ERA5 Storm Watch Active\nClear Verification at T5"
-                elif not is_pre_horizon and active_prob >= 0.50:
-                    box_msg = f"PRE-EVENT WATCH ONLY\nVerified Intact at T5 (0.00 ha Scar)"
+            if crit_px == 0 and watch_px < 25:
+                if not is_pre_horizon and active_prob >= 0.50:
+                    box_msg = "PRE-EVENT WATCH ONLY\nVerified Intact at T5 (0.00 ha Scar)"
                 elif active_prob >= 0.50:
-                    box_msg = f"HIGH RISK WATCH\n(No Surface Rupture Yet | Peak: {active_mask.max():.2f})"
+                    note_cld = "SAR + Cloud-Gap Watch Active" if cloud_frac >= 0.45 else "No Surface Rupture Yet"
+                    box_msg = f"HIGH RISK WATCH\n({note_cld} | Peak: {active_mask.max():.2f})"
                 else:
-                    box_msg = f"INTACT TERRAIN (No Scar)\nPeak Prob: {active_mask.max():.2f}"
+                    note_intact = f"Monsoon Cloud ({cloud_frac * 100:.0f}%) — SAR Verified" if cloud_frac >= 0.45 else f"Peak Prob: {active_mask.max():.2f}"
+                    box_msg = f"INTACT TERRAIN (Low Risk)\n{note_intact}"
                 is_warn_box = active_prob >= 0.50
                 ax_mask.text(
                     active_mask.shape[1] * 0.5, active_mask.shape[0] * 0.5,

@@ -104,29 +104,29 @@ python scripts/run_ablations.py
 ### 1. Training Catchments (`252` Patches: Chimanimani, Hiroshima, Italy, China)
 | Model | Pure Pre-Event Acc (`T-1W`) | Pre-Event ROC-AUC | Pre-Event F1 | Pre-Event FNR | Post-Verify Seg IoU (`T5`) | Post-Verify Dice |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Baseline (3D-CNN / U-Net)** | 82.94% | 0.9243 | 0.8448 | 19.31% | 0.0000 | 0.0000 |
-| **Proposed (Swin-T + Temp Attn)** | **80.56%** | **0.8811** | **0.8393** | **11.72%** | **0.2835** | **0.4418** |
+| **Baseline (3D-CNN / U-Net)** | 76.59% | 0.8815 | 0.7739 | 30.34% | 0.0000 | 0.0000 |
+| **Proposed (Swin-T + Temp Attn)** | **75.00%** | **0.8251** | **0.7835** | **21.38%** | **0.2835** | **0.4418** |
 
 ### 2. Strict Unseen Hold-Out (`40` Patches — Catchment D: Kyrgyzstan Tian Shan)
 | Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin-T + Temp Attn) | Observations |
 | :--- | :---: | :---: | :--- |
 | **Post-Event Seg IoU (`T5`)** | 0.0000 | **0.0456** | **+0.0456 (abs)** — Baseline segmentation collapsed (`0.0000`) |
 | **Post-Event Seg Dice (`T5`)** | 0.0000 | **0.0873** | **+0.0873 (abs)** |
-| **Pure Pre-Event Cls (`T-1W` / `T-1M`)** | 52.50% / AUC `0.4453` | 42.50% (`T-1W`) / **57.50%** (`T-1M` AUC `0.5964`) | Cross-biome climate shift: semi-arid Kyrgyzstan ERA5 rain inversely correlates (`AUC=0.281`) vs monsoon train catchments |
+| **Pure Pre-Event Cls (`T-1W` / `T-1M`)** | 52.50% / AUC `0.4714` | 47.50% (`T-1W`) / **60.00%** (`T-1M` AUC `0.6042`) | Cross-biome climate shift: semi-arid Kyrgyzstan ERA5 rain inversely correlates (`AUC=0.281`) vs monsoon train catchments |
 
 ### 3. Empirical Ablation Study (`test_holdout`: Kyrgyzstan)
 | Configuration | Seg IoU (`T5`) | Recall (`T-1W`) | Accuracy (`T-1W`) |
 | :--- | :---: | :---: | :---: |
-| **1. Full Proposed (Swin-T + Temp Attn + SAR + S2 + DEM + ERA5)** | **0.0456** | **50.0%** | 42.5% |
-| **2. Ablation A: Without Sentinel-1 SAR (VV/VH zeroed)** | 0.0438 | 41.7% | 47.5% |
+| **1. Full Proposed (Swin-T + Temp Attn + SAR + S2 + DEM + ERA5)** | **0.0456** | **58.3%** | 47.5% |
+| **2. Ablation A: Without Sentinel-1 SAR (VV/VH zeroed)** | 0.0438 | 50.0% | 50.0% |
 | **3. Ablation B: Static Early Baseline (`T1` repeated)** | 0.0027 | 0.0% | 40.0% |
-| **4. Baseline Reference (3D-CNN / U-Net)** | 0.0000 | 79.2% | 52.5% |
+| **4. Baseline Reference (3D-CNN / U-Net)** | 0.0000 | 83.3% | 52.5% |
 
 ### 4. Real Indian Kodagu 2018 Storm Validation (`India_Kodagu_WesternGhats`, 6 Patches)
-* **Madikeri (`8550` px GT):** Pre-Event Risk **`95.2%`** (`31.3% → 48.6% → 65.1% → 95.2%`), Post-Verify **IoU vs GT `0.3747`**, Scar **`65.59 ha`**, `0.177 km` OSM roads intersected.
-* **Makkanduru (`10689` px GT):** Pre-Event Risk **`95.0%`**, Post-Verify **IoU vs GT `0.2801`**, Scar **`59.32 ha`**, `0.399 km` OSM roads intersected.
-* **Hattihole (`7139` px GT):** Pre-Event Risk **`95.5%`**, Post-Verify **IoU vs GT `0.2556`**, Scar **`50.35 ha`**, `0.004 km` OSM roads intersected.
-* **Confirmed Stable Controls (`0` px GT):** **`0.00 ha`** (`West Ridge`), **`0.00 ha`** (`South Forest`), **`1.55 ha`** (`Southeast Hills`) on Post-Event Scar Verification *(monsoon storm rainfall `272–644 mm` triggers elevated Pre-Event watch risk on steep forest slopes while keeping surface scar masks clean)*.
+* **Makkanduru (`10689` px GT):** Pre-Event Risk **`85.9%`**, Post-Verify **IoU vs GT `0.2801`**, Scar **`59.32 ha`**, `0.399 km` OSM roads intersected.
+* **Madikeri (`8550` px GT):** Pre-Event Risk **`64.6%`**, Post-Verify **IoU vs GT `0.3747`**, Scar **`65.59 ha`**, `0.177 km` OSM roads intersected.
+* **Hattihole (`7139` px GT):** Pre-Event Risk **`47.0%`**, Post-Verify **IoU vs GT `0.2556`**, Scar **`50.35 ha`**, `0.004 km` OSM roads intersected.
+* **Confirmed Stable Controls (`0` px GT):** **`0.00 ha`** (`South Forest`, **`48.7%` Pre-Event STABLE**), **`0.00 ha`** (`West Ridge`, `62.8%`), **`1.55 ha`** (`Southeast Hills`, `72.1%`). *(Overcast pre-event optical cloud-gap compositing preserves live Sentinel-1 SAR & ERA5 without cloud-albedo inflation.)*
 
 ---
 

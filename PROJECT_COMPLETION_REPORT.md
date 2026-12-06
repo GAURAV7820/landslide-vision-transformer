@@ -27,27 +27,27 @@ All synthetic shortcuts and socio-economic over-extensions (synthetic SAR/OSM, m
 ## 2. Empirical Results Summary (Live Outputs from `evaluation_results.json` & `ablation_results.json`)
 
 ### 2.1 Training Convergence (`train`: `252` Patches across Catchments A, B, C, E)
-* **Proposed Pretrained Swin-Tiny + Temporal Attention:** **Pure Pre-Event (`T-1W`) Accuracy = `80.56%`**, **`ROC-AUC = 0.8811`**, **F1-Score = `0.8393`**, **FNR = `11.72%`** | **Post-Event Seg IoU (`T5`) = `0.2835`**, **Dice = `0.4418`**.
-* **Baseline 3D-CNN / Multi-Temporal U-Net:** Pre-Event Accuracy = `82.94%`, `ROC-AUC = 0.9243`, FNR = `19.31%` | **Seg IoU = `0.0000`** *(collapsed segmentation head)*.
+* **Proposed Pretrained Swin-Tiny + Temporal Attention:** **Pure Pre-Event (`T-1W`) Accuracy = `75.00%`**, **`ROC-AUC = 0.8251`**, **F1-Score = `0.7835`**, **FNR = `21.38%`** | **Post-Event Seg IoU (`T5`) = `0.2835`**, **Dice = `0.4418`**.
+* **Baseline 3D-CNN / Multi-Temporal U-Net:** Pre-Event Accuracy = `76.59%`, `ROC-AUC = 0.8815`, FNR = `30.34%` | **Seg IoU = `0.0000`** *(collapsed segmentation head)*.
 
 ### 2.2 Strict Cross-Biome Geographic Hold-Out (`test_holdout`: `40` Unseen Patches in Kyrgyzstan)
 | Metric | Baseline (3D-CNN / U-Net) | Proposed (Pretrained Swin-T + Temp Attn) | Empirical Observation |
 | :--- | :---: | :---: | :--- |
 | **Post-Event Seg IoU (`T5`)** | 0.0000 | **0.0456** | **+0.0456 (abs)** over collapsed baseline |
 | **Post-Event Seg Dice (`T5`)** | 0.0000 | **0.0873** | **+0.0873 (abs)** |
-| **Pre-Event Cls (`T-1W`)** | Acc `52.50%` / AUC `0.4453` | Acc `42.50%` / AUC `0.3750` | `T-1M` (`T3`) achieves **`57.50%` Acc / `0.5964` AUC**; climate domain shift (`Kyrgyzstan` rain AUC = `0.281`) limits zero-shot pre-event precipitation transfer |
+| **Pre-Event Cls (`T-1W`)** | Acc `52.50%` / AUC `0.4714` | Acc `47.50%` / AUC `0.3464` | `T-1M` (`T3`) achieves **`60.00%` Acc / `0.6042` AUC**; climate domain shift (`Kyrgyzstan` rain AUC = `0.281`) limits zero-shot pre-event precipitation transfer |
 
 ### 2.3 Empirical Ablation Verification (`scripts/run_ablations.py` on Catchment D)
-1. **Full Proposed Network (Swin-T + Temp Attn + SAR + S2 + DEM + ERA5):** Hold-Out Seg IoU = **`0.0456`**, Recall = **`50.0%`**, Accuracy = **`42.5%`**.
-2. **Ablation A — Without Sentinel-1 SAR (`VV/VH` Zeroed):** Hold-Out Seg IoU drops to **`0.0438`**, Recall drops to **`41.7%`** (`FNR` worsens `50.0% → 58.3%`).
+1. **Full Proposed Network (Swin-T + Temp Attn + SAR + S2 + DEM + ERA5):** Hold-Out Seg IoU = **`0.0456`**, Recall = **`58.3%`**, Accuracy = **`47.5%`**.
+2. **Ablation A — Without Sentinel-1 SAR (`VV/VH` Zeroed):** Hold-Out Seg IoU drops to **`0.0438`**, Recall drops to **`50.0%`** (`FNR` worsens `41.7% → 50.0%`).
 3. **Ablation B — Static Early Observation (`T1` Repeated Only):** Hold-Out Seg IoU collapses **-94%** to **`0.0027`**, Recall drops to **`0.0%`** (`FNR = 100%`).
 4. **Baseline 3D-CNN / U-Net:** Hold-Out Seg IoU = **`0.0000`**, Accuracy = **`52.5%`**.
 
 ### 2.4 Real Indian Kodagu 2018 Case Studies Verification (`test_india`)
-* **Madikeri (`8550` GT px):** Pre-Event Risk **`95.2%`** (`31.3% → 48.6% → 65.1% → 95.2%`), Post-Verify **IoU vs GT = `0.3747`**, Scar **`65.59 ha`**, `0.177 km` OSM roads intersected.
-* **Makkanduru (`10689` GT px):** Pre-Event Risk **`95.0%`**, Post-Verify **IoU vs GT = `0.2801`**, Scar **`59.32 ha`**, `0.399 km` OSM roads intersected.
-* **Hattihole (`7139` GT px):** Pre-Event Risk **`95.5%`**, Post-Verify **IoU vs GT = `0.2556`**, Scar **`50.35 ha`**, `0.004 km` OSM roads intersected.
-* **Confirmed 0-Slide Mountain Controls:** Post-Verify Scar = **`0.00 ha`** (`West Ridge`), **`0.00 ha`** (`South Forest`), **`1.55 ha`** (`Southeast Hills`).
+* **Makkanduru (`10689` GT px):** Pre-Event Risk **`85.9%`**, Post-Verify **IoU vs GT = `0.2801`**, Scar **`59.32 ha`**, `0.399 km` OSM roads intersected.
+* **Madikeri (`8550` GT px):** Pre-Event Risk **`64.6%`**, Post-Verify **IoU vs GT = `0.3747`**, Scar **`65.59 ha`**, `0.177 km` OSM roads intersected.
+* **Hattihole (`7139` GT px):** Pre-Event Risk **`47.0%`**, Post-Verify **IoU vs GT = `0.2556`**, Scar **`50.35 ha`**, `0.004 km` OSM roads intersected.
+* **Confirmed 0-Slide Mountain Controls:** Post-Verify Scar = **`0.00 ha`** (`South Forest`, Pre-Event **`48.7%` STABLE**), **`0.00 ha`** (`West Ridge`), **`1.55 ha`** (`Southeast Hills`).
 
 ---
 
