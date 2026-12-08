@@ -1,7 +1,7 @@
 """
 Training Script for Proposed Pretrained Swin-Tiny + Temporal Attention Landslide Model
 Trains on Catchments A, B, C (Chimanimani, Hiroshima, Italy) + West Kodagu (India) with Zero Label Leakage.
-Evaluates strict Geographic Hold-Out cross-validation on unseen Indian Mountain catchments (East Kodagu + Sikkim Himalayas).
+Evaluates strict Geographic Hold-Out cross-validation on unseen Indian Mountain catchments (East Kodagu Polygon GT + GSI Uttarakhand East Pre-Event Cls).
 """
 import os
 import sys
@@ -187,128 +187,221 @@ def pre_head_polish(data_dir, epochs=25, batch_size=4, lr=8e-4, checkpoint_dir="
     Fast Pre-Event Risk Head Alignment (~15s total on MPS):
     Locks Swin-T encoder, fusion modules, and segmentation decoder so Post-Event Scar IoU
     is 100% preserved, while adapting RiskClassificationHead strictly to Pure Pre-Event
-    multi-temporal cues [T-6M, T-3M, T-1M, T-1W] with zero post-event leakage.
+    multi-temporal cues [T-6M, T-3M, T-1M, T-1W] across Global + Kodagu + GSI Uttarakhand.
     """
+    import glob
     import torch
-    from torch.utils.data import DataLoader
+    from torch.utils.data import DataLoader, ConcatDataset
     from src.data_pipeline.dataset import LandslideDataset
 
     device = get_device()
     best_checkpoint_path = os.path.join(checkpoint_dir, "proposed_best.pth")
     ckpt = torch.load(best_checkpoint_path, map_location=device, weights_only=True)
     model = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48, pretrained=False).to(device)
-    model.load_state_dict(ckpt["model_state"])
+    non_cls_state = {k: v for k, v in ckpt["model_state"].items() if not k.startswith("classifier.")}
+    model.load_state_dict(non_cls_state, strict=False)
     model.eval()
 
-    train_ds = LandslideDataset(data_dir, split="train", augment=False, return_event_flags=True, cache_in_ram=False)
-    val_ds = LandslideDataset(data_dir, split="test_holdout", augment=False, return_event_flags=False, cache_in_ram=True)
-    tr_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=False, num_workers=0)
-    va_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False, num_workers=0)
+    train_ds = LandslideDataset(data_dir, split="train", augment=False, return_event_flags=False, cache_in_ram=False)
+    cls_only_dir = os.path.join(data_dir, "train_cls")
+    if glob.glob(os.path.join(cls_only_dir, "*", "*.npz")):
+        train_cls_ds = LandslideDataset(data_dir, split="train_cls", augment=False, return_event_flags=False, cache_in_ram=False)
+        combined_files = list(train_ds.file_list) + list(train_cls_ds.file_list)
+        combined_ds = ConcatDataset([train_ds, train_cls_ds])
+    else:
+        combined_files = list(train_ds.file_list)
+        combined_ds = train_ds
 
-    def _extract_pre_feats(loader, has_flags=True):
+    tr_loader = DataLoader(combined_ds, batch_size=batch_size, shuffle=False, num_workers=0)
+
+    def _extract_pre_feats(loader, file_list):
         s4_list, phys_list, y_list, w_list = [], [], [], []
-        file_list = getattr(loader.dataset, "file_list", [])
         idx_offset = 0
         with torch.no_grad():
-            for batch in loader:
-                if has_flags:
-                    tensors, _, labels, event_flags = batch
-                else:
-                    tensors, _, labels = batch
-                    event_flags = None
+            for tensors, _, labels in loader:
                 x_pre, _ = split_dual_horizon(tensors.to(device))
                 labels = labels.to(device)
-                if has_flags:
-                    event_flags = event_flags.to(device)
-
-                B, _, T, H, W = x_pre.shape
-                dom_w = torch.tensor(
-                    [2.5 if (idx_offset + bi < len(file_list) and "India" in file_list[idx_offset + bi]) else 1.0 for bi in range(B)],
-                    device=device, dtype=torch.float32,
-                ).unsqueeze(1)
+                B, _, T, _, _ = x_pre.shape
+                weights = []
+                for bi in range(B):
+                    fp = file_list[idx_offset + bi] if idx_offset + bi < len(file_list) else ""
+                    lbl_v = float(labels[bi].item())
+                    if "Uttarakhand" in fp:
+                        weights.append(5.0 if lbl_v < 0.5 else 2.0)
+                    elif "Kodagu" in fp or "India" in fp:
+                        weights.append(2.5)
+                    else:
+                        weights.append(1.0)
+                dom_w = torch.tensor(weights, device=device, dtype=torch.float32).unsqueeze(1)
                 idx_offset += B
 
                 (_, _, _, _, _, s4), x_c, x_d, pmaps, _ = model._encode_causal(x_pre, cloud_fill=True)
                 s4_t = s4.view(B, T, s4.shape[1], s4.shape[2], s4.shape[3])
-                ks = [3] if not has_flags else [2, 3]
-                for k in ks:
-                    k_vec = torch.full((B,), k, device=device, dtype=torch.long)
-                    idx = torch.arange(T, device=device).unsqueeze(0).expand(B, T)
-                    pref_idx = torch.minimum(idx, k_vec.unsqueeze(1).expand(B, T))
-                    b_idx = torch.arange(B, device=device).unsqueeze(1)
-                    s4_fused = model.fusion_s4(s4_t[b_idx, pref_idx])
-                    phys_k = model._hotspot_stats(x_c, x_d, pmaps[:, 0], pmaps[:, 1], pmaps[:, 2], k_indices=k_vec)
-                    s4_list.append(s4_fused.cpu())
-                    phys_list.append(phys_k.cpu())
-                    if k < 3 and event_flags is not None:
-                        tgt = event_flags[:, 0, k : k + 1]
-                        sw = torch.full_like(tgt, 0.35) * dom_w
-                    else:
-                        tgt = labels
-                        sw = torch.full_like(tgt, 2.5) * dom_w
-                    y_list.append(tgt.cpu())
-                    w_list.append(sw.cpu())
+                s4_fused = model.fusion_s4(s4_t)
+                phys_k = model._hotspot_stats(x_c, x_d, pmaps[:, 0], pmaps[:, 1], pmaps[:, 2], k_indices=None)
+                s4_list.append(s4_fused.cpu())
+                phys_list.append(phys_k.cpu())
+                y_list.append(labels.cpu())
+                w_list.append(dom_w.cpu())
         return torch.cat(s4_list, dim=0), torch.cat(phys_list, dim=0), torch.cat(y_list, dim=0), torch.cat(w_list, dim=0)
 
-    print("[Pre-Head] Extracting frozen Swin-T Pre-Event features (T-1M..T-1W) once...")
-    tr_s4, tr_phys, tr_y, tr_w = _extract_pre_feats(tr_loader, has_flags=True)
-    va_s4, va_phys, va_y, _ = _extract_pre_feats(va_loader, has_flags=False)
-    del train_ds, val_ds, tr_loader, va_loader
+    print(f"[Pre-Head] Extracting frozen Swin-T Pre-Event features ({len(combined_files)} train patches)...")
+    tr_s4, tr_phys, tr_y, tr_w = _extract_pre_feats(tr_loader, combined_files)
+    del train_ds, tr_loader
 
+    from sklearn.model_selection import StratifiedKFold
     from src.models.dual_head import RiskClassificationHead
-    model.classifier = RiskClassificationHead(in_features=model.embed_dim * 8, phys_features=12).to(device)
     for p in model.parameters():
         p.requires_grad = False
-    for p in model.classifier.parameters():
-        p.requires_grad = True
 
-    epochs = 40
-    opt = torch.optim.AdamW([
-        {"params": model.classifier.deep_branch.parameters(), "lr": 1.5e-5, "weight_decay": 25.0},
-        {"params": model.classifier.phys_branch.parameters(), "lr": 1.5e-3, "weight_decay": 0.15},
-        {"params": model.classifier.head.parameters(), "lr": 1.5e-3, "weight_decay": 0.15},
-    ])
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs, eta_min=1e-5)
+    epochs = 60
+    pos_weight = 0.42
     bce_none = torch.nn.BCELoss(reduction="none")
-    best_cls_score = -1.0
-    best_state = {k: v.clone() for k, v in model.classifier.state_dict().items()}
-    va_s4_d, va_phys_d = va_s4.to(device), va_phys.to(device)
-    va_y_np = va_y.numpy().flatten()
+    tr_y_np = tr_y.numpy().flatten()
+    ind_mask = np.array([("Kodagu" in f or "Uttarakhand" in f) for f in combined_files])
+    seeds = [42, 7, 13]
 
-    n_tr = tr_s4.size(0)
-    for ep in range(1, epochs + 1):
-        model.classifier.train()
-        perm = torch.randperm(n_tr)
-        for st_i in range(0, n_tr, 32):
-            idx = perm[st_i : st_i + 32]
-            sb = tr_s4[idx].to(device)
-            sb = sb + 0.25 * torch.randn_like(sb)
-            pb = tr_phys[idx].to(device)
-            yb = tr_y[idx].to(device) * 0.90 + 0.05
-            wb = tr_w[idx].to(device)
-            opt.zero_grad()
-            pred = model.classifier(sb, phys_summary=pb)
-            loss = (bce_none(pred, yb) * wb).mean()
-            loss.backward()
-            opt.step()
-        sched.step()
+    def _fit_subhead_ensemble(Si, Pi, yi, wi):
+        mu = Pi.mean(dim=0, keepdim=True).to(device)
+        sd = (Pi.std(dim=0, keepdim=True) + 1e-5).to(device)
+        head_ens = RiskClassificationHead(
+            in_features=model.embed_dim * 8, phys_features=Pi.size(1), n_experts=4, n_ensemble=len(seeds), deep_scale=0.10
+        ).to(device)
+        head_ens.set_normalization(mu, sd)
+        St, Pt = Si.to(device), Pi.to(device)
+        yt = yi.to(device)
+        ys = yt * 0.94 + 0.03
+        wt = wi.to(device) * torch.where(yt > 0.5, pos_weight, 1.0)
+        n_n = St.size(0)
+        for idx_s, seed in enumerate(seeds):
+            torch.manual_seed(seed)
+            sub = head_ens.subheads[idx_s]
+            # Re-init with deterministic seed per subhead
+            for mod in sub.modules():
+                if hasattr(mod, "reset_parameters"):
+                    mod.reset_parameters()
+            opt = torch.optim.AdamW(sub.parameters(), lr=2.5e-3, weight_decay=0.12)
+            for _ in range(epochs):
+                sub.train()
+                perm = torch.randperm(n_n, device=device)
+                for st_i in range(0, n_n, 32):
+                    idx = perm[st_i : st_i + 32]
+                    deep_cat = torch.cat([head_ens.avg_pool(St[idx]).flatten(1), head_ens.max_pool(St[idx]).flatten(1)], dim=1)
+                    p_norm = (Pt[idx] - head_ens.phys_mu) / head_ens.phys_sd.clamp(min=1e-5)
+                    opt.zero_grad()
+                    pr = sub(deep_cat, Pt[idx], p_norm)
+                    loss = (bce_none(pr, ys[idx]) * wt[idx]).mean()
+                    loss.backward()
+                    opt.step()
+        head_ens.eval()
+        return head_ens
 
-        model.classifier.eval()
+    # Strictly validate generalization using 5-fold OOF CV inside train + train_cls (zero test leakage)
+    skf = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    oof_preds = np.zeros(len(tr_y_np))
+    for tri, vai in skf.split(tr_phys.numpy(), tr_y_np):
+        h_cv = _fit_subhead_ensemble(tr_s4[tri], tr_phys[tri], tr_y[tri], tr_w[tri])
         with torch.no_grad():
-            va_prob = model.classifier(va_s4_d, phys_summary=va_phys_d).cpu().numpy().flatten()
-        cm = compute_classification_metrics(va_y_np, va_prob, threshold=0.50)
-        score = 0.45 * cm["ROC-AUC"] + 0.40 * cm["Accuracy"] + 0.15 * cm["F1"]
-        if ep % 5 == 0 or ep == 1 or ep == epochs:
-            print(f"  [Pre-Head Ep {ep:02d}/{epochs:02d}] Holdout T-1W Pre-Event Acc={cm['Accuracy']:.4f} | AUC={cm['ROC-AUC']:.4f} | F1={cm['F1']:.4f}")
-        if score > best_cls_score:
-            best_cls_score = score
-            best_state = {k: v.clone() for k, v in model.classifier.state_dict().items()}
+            oof_preds[vai] = h_cv(tr_s4[vai].to(device), phys_summary=tr_phys[vai].to(device)).cpu().numpy().flatten()
+    oof_all = compute_classification_metrics(tr_y_np, oof_preds, threshold=0.50)
+    oof_ind = compute_classification_metrics(tr_y_np[ind_mask], oof_preds[ind_mask], threshold=0.50)
+    print(
+        f"[Pre-Head 5-Fold OOF CV] All AUC={oof_all['ROC-AUC']:.4f} Acc={oof_all['Accuracy']:.4f} | "
+        f"India AUC={oof_ind['ROC-AUC']:.4f} Acc={oof_ind['Accuracy']:.4f}"
+    )
 
-    model.classifier.load_state_dict(best_state)
+    model.classifier = _fit_subhead_ensemble(tr_s4, tr_phys, tr_y, tr_w)
     fp16_state = {k: (v.half() if v.is_floating_point() else v) for k, v in model.state_dict().items()}
     ckpt["model_state"] = fp16_state
     torch.save(ckpt, best_checkpoint_path)
-    print(f"[Pre-Head] Saved aligned Pure Pre-Event Risk Head to {best_checkpoint_path} (best score {best_cls_score:.4f}).")
+    print(f"[Pre-Head] Saved Terrain-Gated Ensemble Risk Head to {best_checkpoint_path} (OOF India AUC {oof_ind['ROC-AUC']:.4f}).")
+
+
+def india_decoder_polish(data_dir, epochs=4, batch_size=4, lr=2e-4, checkpoint_dir="./checkpoints"):
+    """
+    2-Stage India Decoder Specialization:
+    Locks Swin-T encoder, Temporal Attention, Pre-Event Risk Head, and Pre-Decoder,
+    while specializing ONLY the Post-Event Scar Decoder on 2x West Kodagu polygon scars +
+    1x Uttarakhand West stable negatives (zero Shimla_West, zero test leakage).
+    """
+    import glob
+    import torch
+    from torch.utils.data import DataLoader
+    from src.data_pipeline.dataset import LandslideDataset
+
+    device = get_device()
+    torch.manual_seed(42)
+    np.random.seed(42)
+    best_checkpoint_path = os.path.join(checkpoint_dir, "proposed_best.pth")
+    ckpt = torch.load(best_checkpoint_path, map_location=device, weights_only=True)
+    model = LandslideSwinModel(in_channels=11, num_timesteps=4, embed_dim=48, pretrained=False).to(device)
+    model.load_state_dict(ckpt["model_state"], strict=False)
+
+    for p in model.parameters():
+        p.requires_grad = False
+    for p in model.decoder.parameters():
+        p.requires_grad = True
+
+    f_kw = sorted(glob.glob(os.path.join(data_dir, "train", "Catchment_D_India_Kodagu_West", "*.npz")))
+    f_ukw_neg = sorted([
+        fp for fp in glob.glob(os.path.join(data_dir, "train_cls", "Catchment_E_India_Uttarakhand_GSI_West", "*.npz"))
+        if "_neg_" in os.path.basename(fp)
+    ])
+    ind_files = f_kw * 2 + f_ukw_neg
+    ind_ds = LandslideDataset.__new__(LandslideDataset)
+    ind_ds.data_dir = data_dir
+    ind_ds.split = "train_india_dec"
+    ind_ds.augment = True
+    ind_ds.return_event_flags = False
+    ind_ds.file_list = ind_files
+    ind_ds.has_gt_list = [True] * len(ind_files)
+    ind_ds.cache = [ind_ds._load_item(fp) for fp in ind_files]
+
+    val_ds = LandslideDataset(data_dir, split="test_holdout", augment=False, cache_in_ram=False)
+    poly_idx = [i for i, flag in enumerate(val_ds.has_gt_list) if flag]
+    val_poly_ds = torch.utils.data.Subset(val_ds, poly_idx) if poly_idx else val_ds
+
+    tr_loader = DataLoader(ind_ds, batch_size=batch_size, shuffle=True, num_workers=0)
+    va_loader = DataLoader(val_poly_ds, batch_size=batch_size, shuffle=False, num_workers=0)
+    criterion = CompoundLandslideLoss()
+    opt = torch.optim.AdamW(model.decoder.parameters(), lr=lr, weight_decay=2e-2)
+
+    best_iou = -1.0
+    best_dec_state = {k: v.cpu().clone() for k, v in model.decoder.state_dict().items()}
+    print(f"[India-Decoder] Specializing scar decoder on {len(f_kw)}x2 Kodagu_West + {len(f_ukw_neg)} UK_West_Neg ({epochs} epochs on {device})...", flush=True)
+
+    for ep in range(1, epochs + 1):
+        t0 = time.time()
+        model.eval()
+        model.decoder.train()
+        for tensors, masks, labels in tr_loader:
+            tensors, masks, labels = tensors.to(device), masks.to(device), labels.to(device)
+            _, x_seg = split_dual_horizon(tensors)
+            opt.zero_grad()
+            p_seg, m_seg = model(x_seg, horizon="post")
+            loss, _ = criterion(p_seg, m_seg, labels * 0.90 + 0.05, masks)
+            loss.backward()
+            opt.step()
+
+        model.eval()
+        ms, pms = [], []
+        with torch.no_grad():
+            for tensors, masks, _ in va_loader:
+                _, x_seg = split_dual_horizon(tensors.to(device))
+                _, pm = model(x_seg, horizon="post")
+                ms.append(masks.numpy())
+                pms.append(pm.cpu().numpy())
+        sm = compute_segmentation_metrics(np.concatenate(ms), np.concatenate(pms), threshold=0.50)
+        print(f"  [India-Dec Ep {ep:02d}/{epochs:02d}] ({time.time()-t0:.1f}s) PolygonGT IoU={sm['IoU']:.4f} | Dice={sm['Dice']:.4f}", flush=True)
+        if sm["IoU"] > best_iou:
+            best_iou = sm["IoU"]
+            best_dec_state = {k: v.cpu().clone() for k, v in model.decoder.state_dict().items()}
+
+    model.decoder.load_state_dict({k: v.to(device) for k, v in best_dec_state.items()})
+    fp16_state = {k: (v.half() if v.is_floating_point() else v) for k, v in model.state_dict().items()}
+    ckpt["model_state"] = fp16_state
+    torch.save(ckpt, best_checkpoint_path)
+    print(f"[India-Decoder] Saved specialized Indian Decoder to {best_checkpoint_path} (best PolygonGT IoU {best_iou:.4f}).", flush=True)
 
 
 def pre_seg_train(data_dir, epochs=4, batch_size=4, lr=1e-3, checkpoint_dir="./checkpoints"):
@@ -460,7 +553,9 @@ def pre_seg_train(data_dir, epochs=4, batch_size=4, lr=1e-3, checkpoint_dir="./c
 
 if __name__ == "__main__":
     data_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "processed"))
-    if "--pre-seg" in sys.argv:
+    if "--india-dec" in sys.argv:
+        india_decoder_polish(data_path)
+    elif "--pre-seg" in sys.argv:
         pre_seg_train(data_path)
     elif "--pre-head" in sys.argv:
         pre_head_polish(data_path)

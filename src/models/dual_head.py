@@ -13,42 +13,85 @@ except ImportError:
     nn = object
 
 if TORCH_AVAILABLE:
-    class RiskClassificationHead(nn.Module):
-        """Outputs scalar Landslide Risk Probability P in [0, 1] using smooth GELU + physical hazard context."""
-        def __init__(self, in_features=384, phys_features=12):
+    class _GatedTerrainExpertHead(nn.Module):
+        """Single Terrain-Conditioned Multi-Expert Risk Head combining standardized/contrast physics with damped deep features."""
+
+        def __init__(self, in_features=384, phys_features=17, n_experts=4, deep_scale=0.10):
             super().__init__()
             self.phys_features = phys_features
+            self.deep_scale = deep_scale
+            self.ln_p = nn.LayerNorm(12)
+            self.deep_net = nn.Sequential(
+                nn.LayerNorm(in_features * 2),
+                nn.Dropout(0.5),
+                nn.Linear(in_features * 2, 16),
+                nn.GELU(),
+            )
+            self.phys_net = nn.Sequential(
+                nn.Linear(phys_features + 12, 32),
+                nn.GELU(),
+                nn.Dropout(0.2),
+            )
+            self.gate = nn.Sequential(
+                nn.Linear(12, 16),
+                nn.GELU(),
+                nn.Linear(16, n_experts),
+            )
+            self.experts = nn.ModuleList([
+                nn.Sequential(
+                    nn.Linear(48, 16),
+                    nn.GELU(),
+                    nn.Linear(16, 1),
+                )
+                for _ in range(n_experts)
+            ])
+
+        def forward(self, deep_cat, phys_raw, phys_norm):
+            pf = self.phys_net(torch.cat([phys_norm, self.ln_p(phys_raw[:, :12])], dim=1))
+            df = self.deep_net(deep_cat) * self.deep_scale
+            z = torch.cat([pf, df], dim=1)
+            g = torch.softmax(self.gate(phys_norm[:, :12]), dim=1)
+            logits = torch.cat([exp(z) for exp in self.experts], dim=1)
+            return torch.sigmoid((g * logits).sum(dim=1, keepdim=True))
+
+
+    class RiskClassificationHead(nn.Module):
+        """Outputs calibrated Landslide Risk Probability P in [0, 1] using terrain-gated multi-expert ensemble."""
+
+        def __init__(self, in_features=384, phys_features=17, n_experts=4, n_ensemble=3, deep_scale=0.10):
+            super().__init__()
+            self.phys_features = phys_features
+            self.n_ensemble = n_ensemble
             self.avg_pool = nn.AdaptiveAvgPool2d(1)
             self.max_pool = nn.AdaptiveMaxPool2d(1)
-            self.deep_branch = nn.Sequential(
-                nn.LayerNorm(in_features * 2),
-                nn.Linear(in_features * 2, 128),
-                nn.GELU(),
-            )
-            self.phys_branch = nn.Sequential(
-                nn.LayerNorm(phys_features),
-                nn.Linear(phys_features, 32),
-                nn.GELU(),
-                nn.Linear(32, 32),
-                nn.GELU(),
-            )
-            self.head = nn.Sequential(
-                nn.Dropout(0.35),
-                nn.Linear(128 + 32, 48),
-                nn.GELU(),
-                nn.Linear(48, 1),
-                nn.Sigmoid(),
-            )
+            self.register_buffer("phys_mu", torch.zeros(1, phys_features))
+            self.register_buffer("phys_sd", torch.ones(1, phys_features))
+            self.subheads = nn.ModuleList([
+                _GatedTerrainExpertHead(
+                    in_features=in_features,
+                    phys_features=phys_features,
+                    n_experts=n_experts,
+                    deep_scale=deep_scale,
+                )
+                for _ in range(n_ensemble)
+            ])
+
+        def set_normalization(self, mu, sd):
+            self.phys_mu.copy_(mu.view(1, -1))
+            self.phys_sd.copy_(sd.view(1, -1).clamp(min=1e-5))
 
         def forward(self, x, phys_summary=None):
-            # x shape: (B, in_features, H_low, W_low)
             avg_p = self.avg_pool(x).flatten(1)
             max_p = self.max_pool(x).flatten(1)
-            deep_feat = self.deep_branch(torch.cat([avg_p, max_p], dim=1))
+            deep_cat = torch.cat([avg_p, max_p], dim=1)
             if phys_summary is None:
                 phys_summary = x.new_zeros((x.size(0), self.phys_features))
-            phys_feat = self.phys_branch(phys_summary)
-            return self.head(torch.cat([deep_feat, phys_feat], dim=1))
+            elif phys_summary.size(1) < self.phys_features:
+                pad = x.new_zeros((phys_summary.size(0), self.phys_features - phys_summary.size(1)))
+                phys_summary = torch.cat([phys_summary, pad], dim=1)
+            phys_norm = (phys_summary - self.phys_mu) / self.phys_sd.clamp(min=1e-5)
+            probs = torch.stack([sub(deep_cat, phys_summary, phys_norm) for sub in self.subheads], dim=0)
+            return probs.mean(dim=0)
 
     class ConvBlock(nn.Module):
         def __init__(self, in_ch, out_ch):

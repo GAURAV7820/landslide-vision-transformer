@@ -44,6 +44,15 @@ KODAGU_SHP_URL = (
 )
 SIKKIM_SHP_URL = "https://zenodo.org/api/records/8169506/files/Google_Earth_landslides_polygon_21Dec2021.shp/content"
 SIKKIM_CSV_URL = "https://zenodo.org/api/records/8169506/files/Google_Earth_landslides_polygon_21Dec2021.csv/content"
+GSI_UK_ZIP_URL = "https://data.bharatlas.com/environment/gsi-landslide-inventory/GSI_Landslide_Inventory.shp.zip"
+
+GSI_UK_2018_WINDOWS = [
+    ("2018-01-15", "2018-03-20"),
+    ("2018-03-25", "2018-05-25"),
+    ("2018-06-01", "2018-07-15"),
+    ("2018-07-16", "2018-08-20"),
+    ("2018-09-25", "2018-11-30"),
+]
 
 KODAGU_WINDOWS = [
     ("2018-01-01", "2018-03-15"),  # T-6M: Winter dry baseline
@@ -290,6 +299,8 @@ def _build_and_save_patch(
     region_bbox,
     cached_osm=None,
     min_pos_px=20,
+    has_gt=True,
+    fixed_label=None,
 ):
     save_path = os.path.join(out_dir, f"{patch_id}.npz")
     if os.path.exists(save_path):
@@ -385,11 +396,15 @@ def _build_and_save_patch(
         time.sleep(0.25)
         osm_data = fetch_real_osm_vectors(min_lat, min_lon, max_lat, max_lon, h=256, w=256, timeout=20)
 
-    tf = tf_from_bounds(min_lon, min_lat, max_lon, max_lat, 256, 256)
-    mask_256 = rasterize([(g, 1) for g in polys], out_shape=(256, 256), transform=tf, fill=0, dtype=np.uint8).astype(np.float32)
-    scar_px = int(mask_256.sum())
-    has_gt = True
-    label_val = 1.0 if scar_px >= min_pos_px else 0.0
+    if has_gt and polys:
+        tf = tf_from_bounds(min_lon, min_lat, max_lon, max_lat, 256, 256)
+        mask_256 = rasterize([(g, 1) for g in polys], out_shape=(256, 256), transform=tf, fill=0, dtype=np.uint8).astype(np.float32)
+        scar_px = int(mask_256.sum())
+        label_val = 1.0 if scar_px >= min_pos_px else 0.0
+    else:
+        mask_256 = np.zeros((256, 256), dtype=np.float32)
+        scar_px = 0
+        label_val = float(fixed_label if fixed_label is not None else 0.0)
     if label_val < 0.5:
         event_date = ""
 
@@ -620,8 +635,140 @@ def ingest_india_case_studies(processed_dir="./data/processed", force_refresh_ca
 
     tr_cnt, te_cnt = ingest_kodagu_train_and_holdout(processed_dir=processed_dir, kodagu_polys=kodagu_polys)
     sk_cnt = ingest_sikkim_himalayas_holdout(processed_dir=processed_dir)
-    print(f"\nCompleted Indian Mountain Ingestion! CaseStudies={saved}, KodaguTrain={tr_cnt}, KodaguHoldout={te_cnt}, SikkimHoldout={sk_cnt}")
-    return saved + tr_cnt + te_cnt + sk_cnt
+    uk_cnt = ingest_uttarakhand_gsi_2018(processed_dir=processed_dir)
+    print(f"\nCompleted Indian Mountain Ingestion! CaseStudies={saved}, KodaguTrain={tr_cnt}, KodaguHoldout={te_cnt}, SikkimHoldout={sk_cnt}, UttarakhandGSI={uk_cnt}")
+    return saved + tr_cnt + te_cnt + sk_cnt + uk_cnt
+
+
+def ingest_uttarakhand_gsi_2018(processed_dir="./data/processed"):
+    """Ingests Official Geological Survey of India (GSI) 2018 Uttarakhand slides (West cls-train + East holdout)."""
+    import struct, zipfile
+    print("\n[*] Ingesting Official GSI Uttarakhand 2018 inventory (Chamoli, Bageshwar, Pauri, Pithoragarh)...")
+    zf = zipfile.ZipFile(io.BytesIO(requests.get(GSI_UK_ZIP_URL, timeout=30).content))
+    dbf = zf.read("GSI_Landslide_Inventory.dbf")
+    num_rec, hdr_len, rec_len = struct.unpack("<IHH", dbf[4:12])
+    fields, pos = [], 32
+    while pos < hdr_len - 1 and dbf[pos] != 0x0D:
+        fields.append((dbf[pos:pos + 11].split(b"\x00")[0].decode("utf-8", "ignore"), dbf[pos + 16]))
+        pos += 32
+
+    all_uk_pts, ev_2018 = [], []
+    off = hdr_len
+    for _ in range(num_rec):
+        rec = dbf[off:off + rec_len]
+        off += rec_len
+        if rec[0:1] == b"*":
+            continue
+        p, row = 1, {}
+        for fn, fl in fields:
+            row[fn] = rec[p:p + fl].decode("utf-8", "ignore").strip()
+            p += fl
+        if "uttarakhand" not in row.get("STATE", "").lower():
+            continue
+        lat, lon = float(row.get("LATITUDE") or 0), float(row.get("LONGITUDE") or 0)
+        if not (28.9 <= lat <= 31.35 and 77.75 <= lon <= 80.55):
+            continue
+        all_uk_pts.append((lon, lat))
+        if not any(int(float(row.get(k) or 0)) == 2018 for k in ("REACTIVATI", "REACTIVA_1", "REACTIVA_2")):
+            continue
+        area = float(row.get("LS_AREA") or 0)
+        lng, wid = float(row.get("LENGTH") or 0), float(row.get("WIDTH") or 0)
+        ev_2018.append((area, lng, wid, row.get("DISTRICT", ""), lat, lon, row.get("SLIDE_NAME", "")))
+
+    ev_2018.sort(key=lambda z: (-z[0], -z[1], -z[2]))
+    half = 0.008
+    pos_kept, all_bbs = [], []
+    for ev in ev_2018:
+        bb = [round(ev[5] - half, 5), round(ev[4] - half, 5), round(ev[5] + half, 5), round(ev[4] + half, 5)]
+        if any(_bboxes_overlap(bb, b, pad=0.004) for b in all_bbs):
+            continue
+        all_bbs.append(bb)
+        pos_kept.append((ev, bb))
+        if len(pos_kept) >= 24:
+            break
+
+    uk_box = [78.60, 29.20, 80.45, 30.80]
+    dem_feats = _search_stac_candidates("cop-dem-glo-30", "uk_gsi_2018", uk_box, "2021-01-01", "2022-01-01")
+    rng = np.random.default_rng(123)
+    samples = []
+    for i, (ev, bb) in enumerate(pos_kept):
+        samples.append((ev[5], 1.0, f"india_uk_gsi_pos_{i:02d}", bb, f"GSI Official Inventory 2018 ({ev[3]}: {ev[6] or 'slide'}, L={ev[1]:.0f}m W={ev[2]:.0f}m)", ev[3]))
+    neg_idx = 0
+    for i, (ev, _) in enumerate(pos_kept):
+        for _ in range(40):
+            nlon = ev[5] + float(rng.choice([-1, 1]) * rng.uniform(0.05, 0.16))
+            nlat = ev[4] + float(rng.choice([-1, 1]) * rng.uniform(0.04, 0.14))
+            if not (29.2 <= nlat <= 30.8 and 78.5 <= nlon <= 80.4):
+                continue
+            if any(abs(nlon - px) < 0.025 and abs(nlat - py) < 0.025 for px, py in all_uk_pts):
+                continue
+            nbb = [round(nlon - half, 5), round(nlat - half, 5), round(nlon + half, 5), round(nlat + half, 5)]
+            if any(_bboxes_overlap(nbb, b, pad=0.004) for b in all_bbs):
+                continue
+            ok_slp = False
+            for df in dem_feats:
+                if _bbox_overlaps_item(df, nbb):
+                    try:
+                        arr = _read_cog_bbox(df["assets"]["data"]["href"], "cop-dem-glo-30", nbb, (64, 64))
+                        if np.isfinite(arr).mean() >= 0.8:
+                            arr = np.where(np.isfinite(arr), arr, np.nanmedian(arr))
+                            dy, dx = np.gradient(arr, (0.016 * 111320.0) / 64.0)
+                            if 10.0 <= float(np.degrees(np.arctan(np.hypot(dy, dx))).mean()) <= 26.0:
+                                ok_slp = True
+                                break
+                    except Exception:
+                        pass
+            if ok_slp:
+                all_bbs.append(nbb)
+                samples.append((nlon, 0.0, f"india_uk_gsi_neg_{neg_idx:02d}", nbb, f"GSI Zero-Slide Stable Uttarakhand Control ({ev[3]})", ev[3]))
+                neg_idx += 1
+                break
+
+    samples.sort(key=lambda x: x[0])
+    tr_cls_dir = os.path.join(processed_dir, "train_cls", "Catchment_E_India_Uttarakhand_GSI_West")
+    ho_dir = os.path.join(processed_dir, "test_holdout", "India_Uttarakhand_GSI_East_Holdout")
+    os.makedirs(tr_cls_dir, exist_ok=True)
+    os.makedirs(ho_dir, exist_ok=True)
+    saved = 0
+    east_pos, east_neg = [], []
+    for idx, (clon, lbl, pid, bb, gt_ref, dist) in enumerate(samples):
+        split_dir = tr_cls_dir if idx < len(samples) // 2 else ho_dir
+        cname = "Catchment_E_India_Uttarakhand_GSI_West" if idx < len(samples) // 2 else "India_Uttarakhand_GSI_East_Holdout"
+        clat = 0.5 * (bb[1] + bb[3])
+        reg = [round(clon - 0.15, 2), round(clat - 0.15, 2), round(clon + 0.15, 2), round(clat + 0.15, 2)]
+        if _build_and_save_patch(split_dir, pid, cname, bb, GSI_UK_2018_WINDOWS, "2018-08-20" if lbl > 0.5 else "", None, gt_ref, f"gsi_uk_{idx}", reg, has_gt=False, fixed_label=lbl):
+            saved += 1
+            if idx >= len(samples) // 2:
+                (east_pos if lbl > 0.5 else east_neg).append((os.path.join(ho_dir, f"{pid}.npz"), dist))
+
+    live_dir = os.path.join(processed_dir, "test_india", "India_Uttarakhand_GSI_2018")
+    os.makedirs(live_dir, exist_ok=True)
+    if east_pos and east_neg:
+        seen_d, chosen_p = set(), []
+        for fp, dist in east_pos:
+            if dist not in seen_d:
+                seen_d.add(dist)
+                chosen_p.append((fp, dist))
+        for fp, dist in east_pos:
+            if len(chosen_p) >= 3:
+                break
+            if all(fp != x[0] for x in chosen_p):
+                chosen_p.append((fp, dist))
+        for i, (fp, dist) in enumerate(chosen_p[:3]):
+            d = np.load(fp, allow_pickle=True)
+            pl = {k: d[k] for k in d.files}
+            mt = json.loads(str(d["metadata_json"]))
+            mt["catchment"] = "India_Uttarakhand_GSI_2018"
+            pl["metadata_json"] = np.array(json.dumps(mt))
+            np.savez_compressed(os.path.join(live_dir, f"india_uk_gsi_{dist.lower().replace(' ', '_')}_pos_{i:02d}_2018.npz"), **pl)
+        for out_i, src_idx in enumerate(np.linspace(0, len(east_neg) - 1, min(3, len(east_neg)), dtype=int)):
+            d = np.load(east_neg[int(src_idx)][0], allow_pickle=True)
+            pl = {k: d[k] for k in d.files}
+            mt = json.loads(str(d["metadata_json"]))
+            mt["catchment"] = "India_Uttarakhand_GSI_2018"
+            pl["metadata_json"] = np.array(json.dumps(mt))
+            np.savez_compressed(os.path.join(live_dir, f"india_uk_gsi_stable_control_{out_i:02d}_2018.npz"), **pl)
+    return saved
 
 
 if __name__ == "__main__":

@@ -35,7 +35,7 @@ if TORCH_AVAILABLE:
             self.fusion_s4 = TemporalAttentionFusion(embed_dim=embed_dim * 8, num_heads=8)
 
             # 3. Dual-Head Decoders (Post-Event Scar Verification + Pre-Event Spatial Susceptibility)
-            self.classifier = RiskClassificationHead(in_features=embed_dim * 8, phys_features=12)
+            self.classifier = RiskClassificationHead(in_features=embed_dim * 8, phys_features=17)
             self.decoder = FeaturePyramidSegmentationDecoder(
                 feature_dims=[embed_dim, embed_dim * 2, embed_dim * 4, embed_dim * 8]
             )
@@ -45,11 +45,11 @@ if TORCH_AVAILABLE:
 
         @staticmethod
         def _causal_cloud_fill(x):
-            """Causally fills overcast optical pixels (B02..B12) from latest clear prior pre-event frame."""
+            """Causally fills overcast/hazy optical pixels (B02..B12) from latest clear prior pre-event frame."""
             x_clean = x.clone()
             T = x_clean.shape[2]
             for t in range(1, T):
-                cld = (x_clean[:, 2, t] > 1.0) & (x_clean[:, 3, t] > 0.8) & (x_clean[:, 4, t] > 0.6)
+                cld = (x_clean[:, 2, t] > 0.45) & (x_clean[:, 3, t] > 0.35) & (x_clean[:, 4, t] > 0.25)
                 if cld.any():
                     mask_c = cld.unsqueeze(1).expand(-1, 6, -1, -1)
                     x_clean[:, 2:8, t] = torch.where(mask_c, x_clean[:, 2:8, t - 1], x_clean[:, 2:8, t])
@@ -57,7 +57,7 @@ if TORCH_AVAILABLE:
 
         @staticmethod
         def _hotspot_stats(x, x_delta, ndvi, d_ndvi, ndwi, k_indices=None):
-            """Extracts 12-d causal domain-invariant terrain, relative rain, and spatial hotspot SAR/NDVI summary."""
+            """Extracts 17-d causal domain-invariant terrain, relative rain, spatial hotspot, and local contrast summary."""
             B, _, T, _, _ = x.shape
             if k_indices is None:
                 k_1d = torch.full((B,), T - 1, device=x.device, dtype=torch.long)
@@ -73,12 +73,22 @@ if TORCH_AVAILABLE:
 
             # Suppress flat valleys (<12 deg slope) while highlighting steep hillslope failures
             steep_w = torch.sigmoid((xl[:, 8] + 0.1) * 3.0)
-            dvv_hot = (xdl[:, 0].abs() * steep_w).flatten(1).topk(1024, dim=1).values.mean(dim=1)
-            dvh_hot = (xdl[:, 1].abs() * steep_w).flatten(1).topk(1024, dim=1).values.mean(dim=1)
+            dvv_abs = xdl[:, 0].abs()
+            dvh_abs = xdl[:, 1].abs()
+            dvv_hot = (dvv_abs * steep_w).flatten(1).topk(1024, dim=1).values.mean(dim=1)
+            dvh_hot = (dvh_abs * steep_w).flatten(1).topk(1024, dim=1).values.mean(dim=1)
             dnd_hot = ((-dnd_l) * steep_w).flatten(1).topk(1024, dim=1).values.mean(dim=1)
             steep_frac = (xl[:, 8] > -0.2).float().mean(dim=(1, 2))
             relief_std = (xl[:, 10] - xl[:, 10].mean(dim=(1, 2), keepdim=True)).std(dim=(1, 2))
             rain_delta = (xl[:, 9] - x[:, 9, 0]).mean(dim=(1, 2))
+
+            # Within-patch spatial contrast ratios invariant to regional elevation/monsoon backscatter baselines
+            dvv_ratio = dvv_hot / (dvv_abs.mean(dim=(1, 2)) + 1e-4)
+            dvh_ratio = dvh_hot / (dvh_abs.mean(dim=(1, 2)) + 1e-4)
+            dnd_ratio = dnd_hot / ((-dnd_l).abs().mean(dim=(1, 2)) + 1e-4)
+            slp_flat = xl[:, 8].flatten(1)
+            slp_p95_m_p50 = torch.quantile(slp_flat, 0.95, dim=1) - torch.quantile(slp_flat, 0.50, dim=1)
+            slp_std = slp_flat.std(dim=1)
 
             return torch.stack([
                 xl[:, 0].mean(dim=(1, 2)),
@@ -93,6 +103,11 @@ if TORCH_AVAILABLE:
                 dvv_hot,
                 dvh_hot,
                 dnd_hot,
+                dvv_ratio,
+                dvh_ratio,
+                dnd_ratio,
+                slp_p95_m_p50,
+                slp_std,
             ], dim=1)
 
         @staticmethod

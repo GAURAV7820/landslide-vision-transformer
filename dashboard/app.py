@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from src.data_pipeline.preprocessing import (
     compute_ndvi, compute_ndwi, compute_temporal_deltas, compute_twi, standardize_physical_tensor
 )
-from src.data_pipeline.dataset import split_dual_horizon
+from src.data_pipeline.dataset import split_dual_horizon, predict_post_verification
 from src.utils.osm_exposure import compute_osm_exposure
 
 
@@ -235,15 +235,6 @@ CATCHMENT_DISPLAY_MAP = {
         "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
         "benchmark": "Kodagu 2018 Polygon GT (East Unseen Split) + ERA5 + OSM",
     },
-    "India_Sikkim_Holdout": {
-        "split": "test_holdout",
-        "folder": "India_Sikkim_Himalayas",
-        "label": "🇮🇳 Hold-Out: Southern Sikkim (Eastern Himalayas, India) [Unseen Test]",
-        "region_name": "Southern Sikkim & Gangtok Basin, Eastern Himalayas (India)",
-        "trigger": "Himalayan Monsoon Slope Failure (2017–2018)",
-        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
-        "benchmark": "Southern Sikkim Zenodo 8169506 GT + ERA5 + OSM",
-    },
     "India_Kodagu": {
         "split": "test_india",
         "folder": "India_Kodagu_WesternGhats",
@@ -252,6 +243,33 @@ CATCHMENT_DISPLAY_MAP = {
         "trigger": "Extreme August 2018 Western Ghats Monsoon Disaster",
         "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
         "benchmark": "Kodagu 2018 Published Polygon GT + ERA5 + OSM",
+    },
+    "Catchment_E_Uttarakhand": {
+        "split": "train_cls",
+        "folder": "Catchment_E_India_Uttarakhand_GSI_West",
+        "label": "🇮🇳 Catchment E: Uttarakhand GSI West (Chamoli/Pauri) [Train Cls]",
+        "region_name": "Chamoli, Bageshwar & Pauri Garhwal, Uttarakhand (India)",
+        "trigger": "Official GSI 2018 Himalayan Monsoon Slide Reactivation",
+        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
+        "benchmark": "Official GSI Landslide Inventory 2018 + ERA5 + OSM",
+    },
+    "India_Uttarakhand_Holdout": {
+        "split": "test_holdout",
+        "folder": "India_Uttarakhand_GSI_East_Holdout",
+        "label": "🇮🇳 Hold-Out: Uttarakhand GSI East (Chamoli/Bageshwar/Pithoragarh) [Unseen Test]",
+        "region_name": "East Chamoli, Bageshwar & Pithoragarh, Uttarakhand (Unseen Hold-Out)",
+        "trigger": "Official GSI 2018 Himalayan Monsoon Slide Reactivation",
+        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
+        "benchmark": "Official GSI Landslide Inventory 2018 + ERA5 + OSM",
+    },
+    "India_Uttarakhand": {
+        "split": "test_india",
+        "folder": "India_Uttarakhand_GSI_2018",
+        "label": "🇮🇳 India Case Study: Uttarakhand GSI 2018 (Chamoli/Bageshwar/Pithoragarh)",
+        "region_name": "Chamoli, Bageshwar & Pithoragarh, Uttarakhand (India)",
+        "trigger": "Official GSI 2018 Himalayan Monsoon Slide Reactivation",
+        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
+        "benchmark": "Official GSI Landslide Inventory 2018 + ERA5 + OSM",
     },
 }
 
@@ -432,14 +450,15 @@ def run_causal_inference(npz_path, is_prop, ckpt_path, ckpt_mtime):
             masks.append(p_mask.squeeze().cpu().numpy())
 
         if arr_norm.shape[1] >= 5:
-            inp_seg = x_seg.unsqueeze(0).to(device)
             if is_prop:
-                _, p_mask_post, w_attn_post = m(inp_seg, return_attention=True, horizon="post")
+                p_prob_post, p_mask_post, w_attn_post = predict_post_verification(
+                    m, arr_norm.unsqueeze(0), device=device, return_attention=True
+                )
                 attn_post = w_attn_post.squeeze(0).cpu().numpy().tolist()
             else:
-                _, p_mask_post = m(inp_seg)
-            # Keep Prediction Risk strictly locked to Pure Pre-Event (T-1W); T5 evaluates Spatial Scar Verification
-            probs.append(probs[3])
+                p_prob_post, p_mask_post = predict_post_verification(m, arr_norm.unsqueeze(0), device=device)
+            # Store post-event verification confidence at index 4 while keeping T1..T4 strictly pure pre-event
+            probs.append(float(p_prob_post.squeeze().cpu().item()))
             masks.append(p_mask_post.squeeze().cpu().numpy())
         else:
             attn_post = attn_pre
@@ -455,7 +474,10 @@ if not os.path.exists(checkpoint_file):
 ckpt_mtime = os.path.getmtime(checkpoint_file)
 timeline_probs, timeline_masks, attn_pre, attn_post, device_used = run_causal_inference(file_path, is_proposed, checkpoint_file, ckpt_mtime)
 active_prob = timeline_probs[time_idx]
-active_mask = np.zeros_like(timeline_masks[-1]) if active_prob < 0.50 else timeline_masks[-1]
+post_prob = timeline_probs[4] if len(timeline_probs) >= 5 else active_prob
+post_override = (time_idx == n_steps - 1) and (post_prob >= 0.50) and int((timeline_masks[-1] >= 0.50).sum()) >= 1200
+active_mask = timeline_masks[-1] if (active_prob >= 0.50 or post_override) else np.zeros_like(timeline_masks[-1])
+watch_source = active_mask
 cloud_mask = (tensor[2, time_idx] > 0.30) & (tensor[3, time_idx] > 0.27) & (tensor[4, time_idx] > 0.24)
 cloud_frac = float(cloud_mask.mean())
 attn_weights = attn_pre
@@ -463,7 +485,7 @@ model_name_label = f"{'Multi-Temporal Swin Transformer' if is_proposed else 'Mul
 
 osm_vectors = meta_patch.get("osm")
 is_pre_horizon = True
-pre_watch_lo = 0.50
+pre_watch_lo = 0.35
 osm_thresh = 0.50
 osm_report = compute_osm_exposure(active_mask, selected_catchment, osm_vectors=osm_vectors, threshold=osm_thresh)
 
@@ -495,7 +517,7 @@ is_t5_intact = False
 
 if active_prob >= 0.70:
     st.error(f"🚨 **HIGH LANDSLIDE RISK DETECTED** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{osm_report['scar_area_ha']:.2f} ha** | Real OSM Overlap: **{bldg_danger} buildings, {roads_hit_km:.2f} km roads**")
-elif active_prob >= 0.40:
+elif active_prob >= 0.50:
     st.warning(f"⚠️ **MODERATE / ELEVATED INSTABILITY** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{osm_report['scar_area_ha']:.2f} ha**")
 else:
     st.success(f"🟢 **LOW RISK / STABLE SLOPE** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Mapped Hazard Area: **{osm_report['scar_area_ha']:.2f} ha**")
@@ -625,13 +647,13 @@ with tab1:
             rgba_map[..., 0] = 1.0
             rgba_map[..., 1] = 0.96
             rgba_map[..., 2] = 0.94
-            watch_m = (active_mask >= watch_lo) & (active_mask < 0.50)
+            watch_m = (watch_source >= watch_lo) & (active_mask < 0.50)
             crit_m = active_mask >= 0.50
             if watch_m.any():
-                w_norm = np.clip((active_mask[watch_m] - watch_lo) / max(0.50 - watch_lo, 1e-4), 0.0, 1.0)
-                rgba_map[watch_m, 0] = 0.98
-                rgba_map[watch_m, 1] = 0.72 - 0.42 * w_norm
-                rgba_map[watch_m, 2] = 0.14
+                w_norm = np.clip((watch_source[watch_m] - watch_lo) / max(0.50 - watch_lo, 1e-4), 0.0, 1.0)
+                rgba_map[watch_m, 0] = 0.94 - 0.10 * w_norm
+                rgba_map[watch_m, 1] = 0.58 - 0.28 * w_norm
+                rgba_map[watch_m, 2] = 0.52 - 0.24 * w_norm
             if crit_m.any():
                 c_norm = np.clip((active_mask[crit_m] - 0.50) / 0.50, 0.0, 1.0)
                 rgba_map[crit_m, 0] = 0.90 - 0.35 * c_norm
@@ -641,24 +663,23 @@ with tab1:
             crit_px = int(crit_m.sum())
             watch_px = int(watch_m.sum())
             if crit_px == 0 and watch_px < 15:
-                if active_prob >= 0.50:
-                    note_cld = "SAR + Cloud-Gap Watch Active" if cloud_frac >= 0.45 else "Regional Pre-Event Risk Elevated"
-                    box_msg = f"HIGH RISK WATCH\n({note_cld} | Peak: {active_mask.max():.2f})"
-                    is_warn_box = True
+                if cloud_frac >= 0.45:
+                    note_sub = f"Monsoon Cloud ({cloud_frac * 100:.0f}%) — SAR Verified"
+                elif active_prob >= 0.50:
+                    note_sub = f"Regional Watch ({active_prob * 100:.0f}% Risk) | Peak: {active_mask.max():.2f}"
                 else:
-                    note_intact = f"Monsoon Cloud ({cloud_frac * 100:.0f}%) — SAR Verified" if cloud_frac >= 0.45 else f"Peak Prob: {active_mask.max():.2f}"
-                    box_msg = f"INTACT TERRAIN (Low Risk)\n{note_intact}"
-                    is_warn_box = False
+                    note_sub = f"Intact Terrain | Peak: {active_mask.max():.2f}"
+                box_msg = f"NO SCAR DETECTED (0 px)\n{note_sub}"
                 ax_mask.text(
                     active_mask.shape[1] * 0.5, active_mask.shape[0] * 0.5,
                     box_msg,
                     ha="center", va="center",
-                    color="#9a3412" if is_warn_box else "#475569",
+                    color="#475569",
                     fontsize=8.0, fontweight="bold",
                     bbox=dict(
                         boxstyle="round,pad=0.35",
-                        facecolor="#fff7ed" if is_warn_box else "#f8fafc",
-                        edgecolor="#fb923c" if is_warn_box else "#cbd5e1",
+                        facecolor="#f8fafc",
+                        edgecolor="#cbd5e1",
                     ),
                 )
             iou_note = ""
@@ -670,7 +691,9 @@ with tab1:
             plt.axis("off")
             fig_mask.tight_layout()
             _render_fig(fig_mask)
-            st.caption(f"Red ≥0.50 ({crit_px} px) | Peak: {active_mask.max():.2f}{iou_note}")
+            peak_disp = max(float(active_mask.max()), float(watch_source.max()) if watch_px > 0 else 0.0)
+            watch_note = f" | Halo ≥0.35 ({watch_px} px)" if watch_px > 0 else ""
+            st.caption(f"Red ≥0.50 ({crit_px} px){watch_note} | Peak: {peak_disp:.2f}{iou_note}")
 
         with res_col3:
             if has_gt_mask:
@@ -698,14 +721,40 @@ with tab1:
                 gt_src_label = meta_patch.get("gt_reference") or "Sen12Landslides Label"
                 st.caption(f"{gt_src_label}: {gt_status}")
             else:
-                st.markdown("**Real NDVI (Vegetation Health)**")
-                ndvi_cur = compute_ndvi(tensor[5, time_idx], tensor[4, time_idx])
+                import re as _re
+                from matplotlib.patches import Circle
+                gt_src_label = meta_patch.get("gt_reference") or "Official Point Inventory"
                 fig_gt, ax_gt = plt.subplots(figsize=(4, 4))
-                ax_gt.imshow(ndvi_cur, cmap="RdYlGn", vmin=-0.1, vmax=0.8)
+                if label >= 0.5:
+                    st.markdown("**Official GSI GPS Pinpoint (No Polygon GT)**")
+                    post_idx = -1 if tensor.shape[1] >= 5 else time_idx
+                    ax_gt.imshow(get_real_sentinel2_rgb(tensor, post_idx))
+                    dims = _re.findall(r'[LW]=(\d+)m', str(gt_src_label))
+                    max_m = max([float(v) for v in dims], default=120.0)
+                    rad_px = max(12.0, min(42.0, (max_m * 0.5) / 7.0))
+                    ax_gt.add_patch(Circle((128, 128), radius=rad_px, fill=False, edgecolor="#ef4444", linewidth=2.2, linestyle="--"))
+                    ax_gt.plot(128, 128, marker="+", color="#ef4444", markersize=11, markeredgewidth=2.2)
+                    ax_gt.text(
+                        128, min(244, 128 + rad_px + 18),
+                        f"GSI Pinpoint ({int(max_m)}m span)",
+                        ha="center", va="center", color="#7f1d1d", fontsize=8, fontweight="bold",
+                        bbox=dict(boxstyle="round,pad=0.25", facecolor="#fff1f2", edgecolor="#fca5a5"),
+                    )
+                    ref_caption = f"{gt_src_label}: **ACTIVE SLIDE** (Official GSI point GPS + L×W only — no polygon boundary shapefile published for Uttarakhand 2018)"
+                else:
+                    st.markdown("**GSI Official Control Status**")
+                    ax_gt.imshow(np.zeros_like(mask), cmap="Greys", vmin=0.0, vmax=1.0)
+                    ax_gt.text(
+                        mask.shape[1] * 0.5, mask.shape[0] * 0.5,
+                        "NO LANDSLIDE EVENT\nOfficial GSI Zero-Slide Control\n(Verified Stable Terrain)",
+                        ha="center", va="center", color="#334155", fontsize=8.5, fontweight="bold",
+                        bbox=dict(boxstyle="round,pad=0.4", facecolor="#f1f5f9", edgecolor="#94a3b8"),
+                    )
+                    ref_caption = f"{gt_src_label}: Confirmed Stable Control (Zero GSI slides within 2.5 km)"
                 plt.axis("off")
                 fig_gt.tight_layout()
                 _render_fig(fig_gt)
-                st.caption("Indian Validation Target (Unlabeled site — no polygon mask; showing NDVI)")
+                st.caption(ref_caption)
 
         if is_pre_horizon:
             st.info(
@@ -954,7 +1003,7 @@ with tab4:
 
         tr_p = ev.get("train_proposed_metrics")
         if tr_p:
-            st.markdown("#### 📈 Observed Model Convergence on Training Catchments (Chimanimani, Hiroshima, Italy, West Kodagu)")
+            st.markdown("#### 📈 Observed Model Convergence on Training Catchments (Chimanimani, Hiroshima, Italy, West Kodagu, GSI Uttarakhand West)")
             tc1, tc2, tc3, tc4 = st.columns(4)
             tc1.metric("Train Classification Acc", f"{tr_p['Accuracy']*100:.1f}%", f"{ev.get('num_train_patches', 0)} patches")
             tc2.metric("Train ROC-AUC", f"{tr_p['ROC-AUC']:.4f}", "Swin + Temp Attn")
@@ -999,18 +1048,29 @@ with tab4:
         if india_val:
             st.markdown("---")
             st.markdown("#### 🇮🇳 Cross-Regional Validation on Real Indian Mountain Sites (Zero Synthetic Data)")
-            st.caption("Evaluated live on real multi-temporal Sentinel-1 + Sentinel-2 + ERA5 + OpenStreetMap stacks fetched over Kodagu (Karnataka 2018):")
+            st.caption("Evaluated live on real multi-temporal Sentinel-1 + Sentinel-2 + ERA5 + OpenStreetMap stacks across Kodagu (Polygon GT) & GSI Uttarakhand 2018 (Pre-Event Risk + Visual Overlay):")
             ind_table_rows = []
             ind_chart_rows = []
             for ir in india_val:
                 d_range = f"{ir['dates'][0]} → {ir['dates'][-1]}" if ir.get("dates") else "N/A"
                 max_rain = max(ir.get("rainfall_mm", [0.0]))
                 risk_pct = round(float(ir["predicted_risk_prob"]) * 100.0, 1)
-                raw_name = ir.get("patch_id", ir["catchment"]).replace("india_kodagu_", "").replace("_2018.npz", "").replace("_", " ").title()
-                site_lbl = f"{raw_name} ({'GT Scar' if ir.get('gt_scar_px', 0) > 0 else 'Stable'})"
-                gt_col = f"IoU {ir['iou_vs_gt']:.3f} ({ir['gt_scar_px']} px)" if ir.get("has_gt_mask") else "Unlabeled"
+                pid_raw = ir.get("patch_id", ir["catchment"])
+                region_tag = "Uttarakhand" if "uk_gsi" in pid_raw or "Uttarakhand" in ir.get("catchment", "") else "Kodagu"
+                raw_name = (
+                    pid_raw.replace("india_kodagu_", "Kodagu: ")
+                    .replace("india_uk_gsi_", "UK GSI: ")
+                    .replace("_2018.npz", "")
+                    .replace("_", " ")
+                    .title()
+                )
+                is_pos = (ir.get("ground_truth_label") == 1) if ("ground_truth_label" in ir and ir["ground_truth_label"] is not None) else ((ir.get("gt_scar_px") or 0) > 0)
+                gt_badge = ("GT Scar" if ir.get("has_gt_mask") else "GSI Slide") if is_pos else "Stable"
+                site_lbl = f"{raw_name} ({gt_badge})"
+                gt_col = f"IoU {ir['iou_vs_gt']:.3f} ({ir['gt_scar_px']} px)" if ir.get("has_gt_mask") else f"GSI 2018 ({'Slide' if is_pos else 'Stable'})"
                 ind_table_rows.append({
-                    "Kodagu Site": site_lbl,
+                    "Indian Site": site_lbl,
+                    "Region": region_tag,
                     "Window": d_range,
                     "Peak Rain": f"{max_rain:.1f} mm",
                     "Pre Risk": f"{risk_pct:.1f}%",
@@ -1050,7 +1110,7 @@ with tab4:
             ind_txt = alt.Chart(ind_df).mark_text(dx=6, align="left", fontSize=11, fontWeight="bold", color="#e2e8f0").encode(
                 y=alt.Y("Site:N", sort="-x"), x="RiskPct:Q", text=alt.Text("RiskPct:Q", format=".1f")
             )
-            st.altair_chart((ind_bars + ind_rule + ind_txt).properties(height=240).configure_view(strokeWidth=0), width="stretch")
+            st.altair_chart((ind_bars + ind_rule + ind_txt).properties(height=max(260, len(ind_df) * 28)).configure_view(strokeWidth=0), width="stretch")
 
     if os.path.exists(abl_path):
         st.markdown("---")

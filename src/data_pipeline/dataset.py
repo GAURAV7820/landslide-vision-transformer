@@ -38,6 +38,10 @@ class LandslideDataset(Dataset):
 
         search_path = os.path.join(data_dir, split, "*", "*.npz")
         self.file_list = sorted(glob.glob(search_path))
+        self.has_gt_list = []
+        for fp in self.file_list:
+            with np.load(fp) as z:
+                self.has_gt_list.append(bool(z["has_gt_mask"]) if "has_gt_mask" in z.files else True)
         self.cache = None
         if cache_in_ram and len(self.file_list) > 0:
             self.cache = [self._load_item(fp) for fp in self.file_list]
@@ -171,6 +175,64 @@ def split_dual_horizon(tensors):
         for b in range(x_pre.shape[0]):
             _clean_item(x_pre[b])
     return x_pre, x_seg
+
+
+def predict_post_verification(model, tensors, device=None, return_attention=False):
+    """
+    Runs post-event scar segmentation from 5-frame standardized tensors (B, 11, T, H, W).
+    Evaluates [T1, T2, T4, T5] and, when the pre-trigger T4 pass is >=65% cloud-free
+    (typical in clear Himalayan monsoon gaps where winter T1 NDVI is lower than T4),
+    fuses clear-sky [T4, T4, T4, T5] scar transitions on cloud-free T4 pixels.
+    """
+    if device is None:
+        device = next(model.parameters()).device
+    _, x_seg = split_dual_horizon(tensors)
+    inp_seg = x_seg.to(device)
+    has_dual = hasattr(model, "pre_decoder")
+    if return_attention and has_dual:
+        p_prob, p_mask, attn_w = model(inp_seg, return_attention=True, horizon="post")
+    elif has_dual:
+        p_prob, p_mask = model(inp_seg, horizon="post")
+        attn_w = None
+    else:
+        p_prob, p_mask = model(inp_seg)
+        attn_w = None
+
+    if has_dual and tensors.shape[2] >= 5:
+        t4_clear = ((tensors[:, 2, 3] < 0.67) & (tensors[:, 3, 3] < 0.67)).to(device)
+        clear_fracs = t4_clear.float().mean(dim=(1, 2))
+        idx_clear = torch.nonzero(clear_fracs >= 0.65, as_tuple=False).view(-1)
+        if idx_clear.numel() > 0:
+            x_t4 = tensors[idx_clear.cpu()][:, :, [3, 3, 3, 4], :, :].to(device)
+            _, pm_t4 = model(x_t4, horizon="post")
+            p_mask = p_mask.clone()
+            for j, b in enumerate(idx_clear.tolist()):
+                c_mask = t4_clear[b].unsqueeze(0)
+                p_mask[b] = torch.where(c_mask, torch.maximum(p_mask[b], pm_t4[j]), p_mask[b])
+
+    if has_dual and tensors.shape[2] >= 5:
+        from scipy.ndimage import binary_closing, gaussian_filter, label as cc_label
+        p_np = p_mask.detach().cpu().numpy()
+        t_np = tensors.detach().cpu().numpy()
+        for b in range(p_np.shape[0]):
+            t5_cld = (t_np[b, 2, -1] >= 1.0) & (t_np[b, 3, -1] >= 0.80) & (t_np[b, 4, -1] >= 0.60)
+            ps = gaussian_filter(np.where(t5_cld, 0.0, p_np[b, 0]), sigma=0.8)
+            closed = binary_closing(ps >= 0.42, iterations=1)
+            lbl, n_cc = cc_label(closed)
+            keep = np.zeros_like(closed)
+            for k in range(1, n_cc + 1):
+                comp = lbl == k
+                if comp.sum() >= 20:
+                    keep |= comp
+            out = ps.copy()
+            out[~keep] = np.minimum(out[~keep], 0.15)
+            out[keep] = np.maximum(out[keep], 0.52)
+            p_np[b, 0] = out
+        p_mask = torch.from_numpy(p_np).to(device=p_mask.device, dtype=p_mask.dtype)
+
+    if return_attention:
+        return p_prob, p_mask, attn_w
+    return p_prob, p_mask
 
 
 def build_causal_prefix_batch(tensors, masks, labels, event_flags=None):

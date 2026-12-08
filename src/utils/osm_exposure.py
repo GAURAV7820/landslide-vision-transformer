@@ -54,14 +54,6 @@ CATCHMENT_METADATA = {
         "primary_highway": "NH-275 / Madikeri-Makkanduru Mountain Highway",
         "settlements": ["Madikeri", "Makkanduru", "Hattihole", "Kushalnagar Hills"],
     },
-    "India_Sikkim_Himalayas": {
-        "name": "Southern Sikkim / Eastern Himalayas (Sikkim, India - Unseen Hold-Out)",
-        "real_origin": "Southern Sikkim & Gangtok Basin, Eastern Himalayas (India)",
-        "lat_range": (27.15, 27.58),
-        "lon_range": (88.20, 88.72),
-        "primary_highway": "NH-10 / Gangtok-Singtam Himalayan Highway",
-        "settlements": ["Gangtok", "Singtam", "Dzongu", "Namchi"],
-    },
     "India_Kodagu_WesternGhats": {
         "name": "Kodagu / Madikeri-Makkanduru (Karnataka Western Ghats, India)",
         "real_origin": "Kodagu District, Western Ghats, Karnataka (India - Aug 2018 Storm)",
@@ -69,6 +61,30 @@ CATCHMENT_METADATA = {
         "lon_range": (75.46, 75.84),
         "primary_highway": "SH-27 / Madikeri-Makkanduru Hill Road",
         "settlements": ["Madikeri", "Makkanduru", "Hattihole", "Mukkodlu"],
+    },
+    "Catchment_E_India_Uttarakhand_GSI_West": {
+        "name": "Garhwal / West Chamoli-Pauri (Uttarakhand, India - Cls Train)",
+        "real_origin": "Chamoli, Bageshwar & Pauri Garhwal, Uttarakhand (Official GSI 2018 Inventory)",
+        "lat_range": (29.20, 30.80),
+        "lon_range": (79.00, 79.61),
+        "primary_highway": "NH-7 / NH-109 Garhwal Mountain Corridor",
+        "settlements": ["Karnaprayag", "Tharali", "Dewal", "Gairsain"],
+    },
+    "India_Uttarakhand_GSI_East_Holdout": {
+        "name": "Kumaon-Chamoli / East Uttarakhand (Uttarakhand, India - Unseen Hold-Out)",
+        "real_origin": "East Chamoli, Bageshwar & Pithoragarh, Uttarakhand (Official GSI 2018 Hold-Out)",
+        "lat_range": (29.20, 30.80),
+        "lon_range": (79.61, 80.45),
+        "primary_highway": "NH-109K / Pithoragarh-Bageshwar-Kapkot Corridor",
+        "settlements": ["Bageshwar", "Kapkot", "Pithoragarh", "Ghes"],
+    },
+    "India_Uttarakhand_GSI_2018": {
+        "name": "Uttarakhand GSI 2018 Case Studies (Chamoli / Bageshwar / Pithoragarh, India)",
+        "real_origin": "Official Geological Survey of India (GSI) 2018 Active Slides (Uttarakhand)",
+        "lat_range": (29.20, 30.80),
+        "lon_range": (79.61, 80.45),
+        "primary_highway": "NH-7 / NH-109K Uttarakhand Himalayan Highways",
+        "settlements": ["Chamoli", "Bageshwar", "Pithoragarh", "Lohajang"],
     },
 }
 
