@@ -18,7 +18,6 @@ import pandas as pd
 import altair as alt
 import streamlit as st
 import matplotlib.pyplot as plt
-import matplotlib.patches as patches
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -539,10 +538,9 @@ st.markdown("---")
 # -------------------------------------------------------------
 # Main Tabs
 # -------------------------------------------------------------
-tab1, tab2, tab3, tab4 = st.tabs([
+tab1, tab2, tab3 = st.tabs([
     "🎯 Inference & Mask",
     "🛰️ Sensor Stream",
-    "🏘️ OSM Overlay",
     "📊 Benchmarks & India GT",
 ])
 
@@ -878,117 +876,8 @@ with tab2:
     with sc3:
         st.altair_chart(_build_sensor_trend_chart(tab2_sensor_df, "NdviMean", "Mean NDVI", "#22c55e", as_bar=False), width="stretch")
 
-# TAB 3: Real OpenStreetMap GIS Spatial Overlay
+# TAB 3: Genuine Evaluation & Indian Validation
 with tab3:
-    st.subheader(f"🏘️ Real OpenStreetMap (OSM) GIS Spatial Overlay ({step_short})")
-    st.caption(f"Data Source: **{osm_report['osm_source']}** | Exact Spatial Intersection with PyTorch Predicted Mask")
-
-    if bldg_danger > 0 or roads_hit_km > 0:
-        st.markdown(f"""
-        <div style="background-color: #ffebee; border-left: 6px solid #d32f2f; padding: 14px 20px; border-radius: 8px; margin-bottom: 18px;">
-            <h3 style="color: #c62828; margin: 0 0 6px 0;">🛣️ MAPPED OSM INFRASTRUCTURE IN HAZARD MASK: {bldg_danger} Building(s) | {roads_hit_km:.2f} km Road</h3>
-            <p style="color: #212121; font-size: 15px; margin: 0;">Real OpenStreetMap geometries inside this 2.5 km satellite tile overlap the predicted hazard mask.</p>
-        </div>
-        """, unsafe_allow_html=True)
-    elif osm_report["total_osm_buildings_in_patch"] == 0 and osm_report["total_osm_highways_in_patch"] == 0:
-        st.info("🏔️ **Remote Mountain Sector:** OpenStreetMap Overpass returned **0 mapped buildings and 0 mapped roads** inside this specific 2.5 km mountain tile.")
-    else:
-        st.success(f"🟢 **Zero Mapped Structure Overlap:** Out of **{osm_report['total_osm_buildings_in_patch']} real OSM buildings** and **{osm_report['total_osm_highways_in_patch']} mapped highways**, **0 buildings** overlap the predicted hazard pixels.")
-
-    exp_c1, exp_c2, exp_c3, exp_c4 = st.columns(4)
-    exp_c1.metric("🏠 OSM Buildings Overlap", f"{bldg_danger} hit", f"of {osm_report['total_osm_buildings_in_patch']} in tile", delta_color="inverse" if bldg_danger > 0 else "normal")
-    exp_c2.metric("🛣️ OSM Roads Intersected", f"{roads_hit_km:.2f} km", f"of {osm_report['total_osm_highways_in_patch']} OSM ways", delta_color="inverse" if roads_hit_km > 0 else "normal")
-    exp_c3.metric("📐 Predicted Hazard Extent", f"{osm_report['scar_pixels']:,} px", f"{osm_report['scar_area_ha']:.2f} ha ({osm_report['scar_area_km2']:.4f} km²)")
-    exp_c4.metric("🎯 Hazard Alert Tier", osm_report["severity_level"], "Technical GIS overlap")
-
-    st.markdown("---")
-    col_map, col_info = st.columns([1.3, 1.0])
-
-    with col_map:
-        st.markdown("#### 🗺️ Real Satellite + Real OpenStreetMap Overlay")
-        st.caption("Sentinel-2 RGB base + ViT Predicted Mask (red) + Real OSM Highways (yellow) + Real OSM Buildings")
-
-        fig_osm, ax_osm = plt.subplots(figsize=(6, 6))
-        ax_osm.imshow(rgb_disp)
-
-        if active_mask.max() >= osm_thresh:
-            hazard_overlay = np.zeros((256, 256, 4), dtype=np.float32)
-            is_crit = active_mask >= 0.50
-            is_watch = (active_mask >= osm_thresh) & (~is_crit)
-            hazard_overlay[is_crit, 0] = 1.0
-            hazard_overlay[is_crit, 3] = np.clip(active_mask[is_crit] * 0.72, 0.38, 0.78)
-            hazard_overlay[is_watch, 0] = 0.98
-            hazard_overlay[is_watch, 1] = 0.62
-            hazard_overlay[is_watch, 2] = 0.08
-            hazard_overlay[is_watch, 3] = 0.55
-            ax_osm.imshow(hazard_overlay)
-
-        real_hws = osm_vectors.get("highways", []) if osm_vectors else []
-        for idx_hw, hw in enumerate(real_hws):
-            pts = hw["pts_px"]
-            xs = [p[0] for p in pts]
-            ys = [p[1] for p in pts]
-            ax_osm.plot(xs, ys, color="#ffe600", linewidth=2.5, zorder=4, label="Real OSM Roads" if idx_hw == 0 else None)
-
-        for idx_s, (bx, by, bw, bh) in enumerate(osm_report.get("safe_building_boxes", [])):
-            rect = patches.Rectangle((bx, by), bw, bh, linewidth=1.2, edgecolor="#003366", facecolor="#00f0ff", alpha=0.9, zorder=5, label="Safe OSM Building" if idx_s == 0 else None)
-            ax_osm.add_patch(rect)
-
-        for idx_h, (bx, by, bw, bh) in enumerate(osm_report.get("impacted_building_boxes", [])):
-            rect = patches.Rectangle((bx, by), bw, bh, linewidth=1.5, edgecolor="#ffffff", facecolor="#ff3333", alpha=0.95, zorder=6, label="Impacted OSM Building" if idx_h == 0 else None)
-            ax_osm.add_patch(rect)
-
-        ax_osm.annotate("N", xy=(0.06, 0.92), xytext=(0.06, 0.85),
-                        arrowprops=dict(facecolor="white", width=3, headwidth=8),
-                        xycoords="axes fraction", ha="center", va="center", fontsize=11, color="white", weight="bold")
-        if real_hws or osm_report["total_osm_buildings_in_patch"] > 0:
-            ax_osm.legend(loc="lower left", fontsize=8, facecolor="#111111", edgecolor="gray", labelcolor="white")
-        ax_osm.set_title(f"Real OSM Overlay: {real_region_name}", fontsize=9.5, color="black")
-        plt.axis("off")
-        fig_osm.tight_layout()
-        _render_fig(fig_osm)
-
-    with col_info:
-        st.markdown("#### 🚨 Disaster Vulnerability & Response Summary")
-        if osm_report["evacuation_recommended"]:
-            st.error(f"### Priority: {osm_report['severity_level']}\n**Action:** {osm_report['action_priority']}")
-        else:
-            st.success(f"### Status: {osm_report['severity_level']}\n**Action:** {osm_report['action_priority']}")
-
-        st.markdown(f"**Primary Mapped Road:** `{osm_report['primary_highway']}`")
-        st.markdown(f"**GPS Center:** `{coord_str}`")
-        st.markdown("##### 🏫 Intersected Real OSM Assets:")
-        crit = osm_report.get("critical_assets", [])
-        if crit:
-            for c_asset in crit:
-                st.markdown(f"- ⚠️ **{c_asset}**")
-        else:
-            st.markdown("- *No mapped OSM highways or buildings intersect the predicted hazard pixels.*")
-
-        st.markdown("---")
-        st.markdown("##### 📊 Real OSM Infrastructure Coverage Summary")
-        st.caption("Hover bars to compare total mapped OpenStreetMap features in this tile vs. hazard-mask intersections:")
-        val_df = pd.DataFrame([
-            {"Feature": "Buildings (Total)", "Count": int(osm_report["total_osm_buildings_in_patch"]), "Category": "Total Mapped"},
-            {"Feature": "Buildings (Hit)", "Count": int(bldg_danger), "Category": "Hazard Overlap"},
-            {"Feature": "Roads (Total)", "Count": int(osm_report["total_osm_highways_in_patch"]), "Category": "Total Mapped"},
-            {"Feature": "Roads (Hit)", "Count": len(osm_report.get("affected_road_names", [])), "Category": "Hazard Overlap"},
-        ])
-        val_chart = alt.Chart(val_df).mark_bar(cornerRadiusTopRight=5, cornerRadiusBottomRight=5).encode(
-            y=alt.Y("Feature:N", sort=list(val_df["Feature"]), title=None, axis=alt.Axis(labelLimit=130)),
-            x=alt.X("Count:Q", title="Feature Count"),
-            color=alt.Color("Category:N", scale=alt.Scale(domain=["Total Mapped", "Hazard Overlap"], range=["#64748b", "#ef4444"]), legend=alt.Legend(orient="top", title=None)),
-            tooltip=[
-                alt.Tooltip("Feature:N", title="Layer"),
-                alt.Tooltip("Count:Q", title="Count"),
-                alt.Tooltip("Category:N", title="Status"),
-            ],
-        ).properties(height=175).configure_view(strokeWidth=0)
-        st.altair_chart(val_chart, width="stretch")
-        st.caption("*Scope Note: Monetary valuation (₹ Crores) & population/casualty modeling belong to the final deployment phase and are excluded from this technical release.*")
-
-# TAB 4: Genuine Evaluation & Indian Validation
-with tab4:
     st.subheader("📊 100% Genuine Quantitative Benchmarking & Indian Validation")
     eval_path = os.path.join(base_dir, "evaluation_results.json")
     abl_path = os.path.join(base_dir, "ablation_results.json")
