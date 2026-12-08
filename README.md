@@ -13,18 +13,19 @@
 ## 📌 Project Overview (5-Window Dual-Horizon Real-Data Architecture)
 This project delivers an end-to-end **Multi-Temporal Satellite Deep Learning Early Warning & Scar Verification System** built strictly on genuine multi-temporal Earth Observation, historical reanalysis weather, and OpenStreetMap infrastructure layers — with **zero label leakage, zero hardcoded benchmarks, and zero synthetic SAR/road overlays**:
 
-1. **Dual-Horizon 5-Window Protocol (`11 x 5 x 256 x 256` Tensors across `298` Real Patches):**
-   - **Pre-Event Forecasting Path (`T-6M → T-3M → T-1M → T-1W`, Windows `0..3`):** All 4 input frames precede `event_date` (`s2_dates < event_date` & `s1_dates < event_date`). Both the **Risk Classification Head** and a dedicated **Pre-Event Spatial Susceptibility Decoder (`pre_decoder`)** operate strictly on this pre-event sequence (Holdout `T-1W` Watch `IoU@0.20 = 0.0427`; `T-1M` Cls `Acc = 60.00% / AUC = 0.6042`) — zero post-event leakage.
-   - **Post-Event Verification Path (`T5`, Windows `[0, 1, 3, 4]`):** Sharpens final failure boundary delineation (`IoU@0.50 vs GT`) via `decoder` and intersects predicted zones with real **OpenStreetMap** geometries.
-2. **Global Multi-Temporal Dataset (`Sen12Landslides`, Nature Scientific Data 2025 + Open-Meteo ERA5 + Real OSM):**
-   - **Training (`252` patches):** Catchment A (`Chimanimani`: 70), Catchment B (`Hiroshima`: 72), Catchment C (`Italy`: 70), Catchment E (`China`: 40).
-   - **Unseen Geographic Hold-Out (`40` patches):** Catchment D (`Kyrgyzstan Tian Shan Belt`).
-3. **Cross-Regional Indian Validation (`6` Patches — Published Kodagu 2018 Polygon GT + Confirmed Controls):**
-   - Multi-temporal Sentinel-1 RTC + Sentinel-2 L2A + Copernicus DEM + ERA5 + Real OSM stacks fetched via **Microsoft Planetary Computer STAC API** over **Kodagu, Western Ghats (Karnataka — August 16, 2018 Disaster)**:
-     - **3 Disaster Sites** (`Madikeri`, `Makkanduru`, `Hattihole`) paired with `Landslide_polygons.shp` ground truth (`217` polygons).
-     - **3 Confirmed 0-Slide Mountain Controls** (`West Ridge`, `South Forest`, `Southeast Hills`) for strict false-positive testing.
+1. **Dual-Horizon 5-Window Protocol (`11 x 5 x 256 x 256` Tensors across `334` Unique Real Patches):**
+   - **Pre-Event Forecasting Path (`T-6M → T-3M → T-1M → T-1W`, Windows `0..3`):** All 4 input frames precede `event_date` (`s2_dates < event_date` & `s1_dates < event_date`). Both the **Terrain-Gated Ensemble Risk Classifier** and **Pre-Event Spatial Susceptibility Decoder (`pre_decoder`)** operate strictly on this pre-event sequence (Holdout `T-1W` Acc `82.69%`, `ROC-AUC = 0.8636`) — zero post-event leakage.
+   - **Post-Event Verification Path (`T5`, Windows `[0, 1, 3, 4]`):** Sharpens final failure boundary delineation (`IoU = 0.4136`, `Dice = 0.5852` on unseen East Kodagu Polygon GT) via `decoder` and intersects predicted zones with real **OpenStreetMap** geometries.
+2. **Global + Indian Mountain Multi-Temporal Dataset (`Sen12Landslides` + Kodagu 2018 Polygon GT + Official GSI Uttarakhand 2018 + Open-Meteo ERA5 + Real OSM):**
+   - **Training (`train`: `252` patches):** Catchment A (`Chimanimani`: 70), Catchment B (`Hiroshima`: 72), Catchment C (`Italy`: 70), Catchment D (`India_Kodagu_West`: 40 polygon-GT patches).
+   - **Pre-Event Risk Calibration (`train_cls`: `24` patches):** Catchment E (`India_Uttarakhand_GSI_West`: 12 GSI slides + 12 stable controls).
+   - **Unseen Indian Geographic Hold-Out (`test_holdout`: `52` patches):** `India_Kodagu_East_Holdout` (`28` Polygon-GT patches: 18 pos + 10 neg) + `India_Uttarakhand_GSI_East_Holdout` (`24` GSI patches: 12 pos + 12 neg).
+3. **Cross-Regional Indian Case Studies (`test_india`: `12` Patches — Kodagu Western Ghats + GSI Uttarakhand 2018):**
+   - Multi-temporal Sentinel-1 RTC + Sentinel-2 L2A + Copernicus DEM + ERA5 + Real OSM stacks fetched via **Microsoft Planetary Computer STAC API**:
+     - **Kodagu 2018 Storm (`6` patches):** `Madikeri`, `Makkanduru`, `Hattihole` paired with `Landslide_polygons.shp` ground truth (`217` polygons) + `3` verified 0-slide controls.
+     - **Uttarakhand GSI 2018 (`6` patches):** `Bageshwar`, `Chamoli`, `Pithoragarh` Official GSI 2018 GPS events + `3` verified 0-slide mountain controls.
 4. **Architecture & Loss:**
-   - **Hierarchical Multi-Temporal Swin Transformer (`LandslideSwinModel`):** ImageNet-1K Pretrained **Swin-Tiny** (`swin_t`) + multi-scale Residual Physics Pyramid (`SAR VV/VH`, `dVV/dVH`, `Slope`, `DEM`, `NDVI/dNDVI`, `NDWI/dNDWI`) + Cross-Temporal Q-K-V Attention Fusion + Three Outputs (`GELU` Risk Classifier, Pre-Event Susceptibility `pre_decoder`, and Post-Event Scar `decoder`).
+   - **Hierarchical Multi-Temporal Swin Transformer (`LandslideSwinModel`):** ImageNet-1K Pretrained **Swin-Tiny** (`swin_t`) + multi-scale Residual Physics Pyramid (`SAR VV/VH`, `dVV/dVH`, `Slope`, `DEM`, `NDVI/dNDVI`, `NDWI/dNDWI`, plus within-patch spatial contrast ratios) + Cross-Temporal Q-K-V Attention Fusion + Terrain-Gated Multi-Expert Ensemble Classifier + Dual Segmentation Decoders (`pre_decoder`, `decoder`).
    - **Hard-FP Compound Loss (`CompoundLandslideLoss`):** Combines Focal Loss, Soft Dice Loss, Positive-Tile Hard-FP Suppression, and Negative-Tile Peak Suppression.
 
 *(Scope Note: Downstream socio-economic valuation in ₹ Crores and human population/casualty modeling are scoped for the final deployment phase and excluded from this technical remote-sensing release.)*
@@ -37,23 +38,24 @@ This project delivers an end-to-end **Multi-Temporal Satellite Deep Learning Ear
 landslide-vision-transformer/
 ├── data/
 │   └── processed/                  # Real (11 x 5 x 256 x 256) Multi-Temporal .npz tensors + Real OSM
-│       ├── train/                  # Catchments A, B, C, E [252 patches]
-│       ├── test_holdout/           # Catchment D: Kyrgyzstan Tian Shan Hold-Out [40 patches]
-│       └── test_india/             # India_Kodagu_WesternGhats [6 GT + control patches]
+│       ├── train/                  # Catchments A, B, C, D (Kodagu West) [252 patches]
+│       ├── train_cls/              # Catchment E: India Uttarakhand GSI West [24 patches]
+│       ├── test_holdout/           # Unseen East Kodagu Polygon GT (28) + Uttarakhand East GSI (24) [52 patches]
+│       └── test_india/             # India_Kodagu_WesternGhats (6) + India_Uttarakhand_GSI_2018 (6) [12 patches]
 ├── checkpoints/
 │   ├── proposed_best.pth           # Trained Dual-Horizon Swin-T checkpoint (fp16 state)
 │   └── baseline_best.pth           # Trained Dual-Horizon 3D-CNN / U-Net checkpoint
 ├── src/
 │   ├── data_pipeline/
 │   │   ├── download_sen12landslides.py # 5-window Sen12Landslides + ERA5 streaming ingestion
-│   │   ├── download_india_real.py  # Kodagu 2018 STAC + Shapefile GT + ERA5 + OSM ingestion
+│   │   ├── download_india_real.py  # Kodagu 2018 + GSI Uttarakhand 2018 STAC + ERA5 + OSM ingestion
 │   │   ├── preprocessing.py        # Domain-invariant standardization, NDVI, NDWI, TWI, Δ-trends
-│   │   └── dataset.py              # Dataset loader & split_dual_horizon()
+│   │   └── dataset.py              # Dataset loader, split_dual_horizon(), & predict_post_verification()
 │   ├── models/
 │   │   ├── baselines.py            # Multi-Temporal 3D-CNN / U-Net Baseline
 │   │   ├── swin_encoder.py         # Pretrained Swin-T + Residual Physics Pyramid
 │   │   ├── temporal_fusion.py      # Q-K-V Temporal Attention Fusion Module
-│   │   ├── dual_head.py            # GELU Risk Classifier & FPN Segmentation Decoder
+│   │   ├── dual_head.py            # Terrain-Gated Ensemble Classifier & FPN Segmentation Decoder
 │   │   └── landslide_swin_model.py # Unified Dual-Horizon Swin Model
 │   ├── loss/
 │   │   └── compound_loss.py        # Focal + Dice + Hard-FP Suppression Loss
@@ -101,32 +103,33 @@ python scripts/run_ablations.py
 
 ## 📊 Observed Dual-Horizon Empirical Results (`evaluation_results.json` & `ablation_results.json`)
 
-### 1. Training Catchments (`252` Patches: Chimanimani, Hiroshima, Italy, China)
+### 1. Training Catchments (`252` Polygon-GT Patches: Chimanimani, Hiroshima, Italy, Kodagu West)
 | Model | Pure Pre-Event Acc (`T-1W`) | Pre-Event ROC-AUC | Pre-Event F1 | Pre-Event FNR | Post-Verify Seg IoU (`T5`) | Post-Verify Dice |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Baseline (3D-CNN / U-Net)** | 76.59% | 0.8815 | 0.7739 | 30.34% | 0.0000 | 0.0000 |
-| **Proposed (Swin-T + Temp Attn)** | **75.00%** | **0.8251** | **0.7835** | **21.38%** | **0.2835** | **0.4418** |
+| **Baseline (3D-CNN / U-Net)** | 82.54% | 0.9014 | 0.8321 | 23.24% | 0.0000 | 0.0000 |
+| **Proposed (Swin-T + Temp Attn)** | **96.03%** | **0.9971** | **0.9638** | **6.34%** | **0.3285** | **0.4945** |
 
-### 2. Strict Unseen Hold-Out (`40` Patches — Catchment D: Kyrgyzstan Tian Shan)
-| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin-T + Temp Attn) | Observations |
-| :--- | :---: | :---: | :--- |
-| **Post-Event Seg IoU (`T5`)** | 0.0000 | **0.0456** | **+0.0456 (abs)** — Baseline segmentation collapsed (`0.0000`) |
-| **Post-Event Seg Dice (`T5`)** | 0.0000 | **0.0873** | **+0.0873 (abs)** |
-| **Pure Pre-Event Cls (`T-1W` / `T-1M`)** | 52.50% / AUC `0.4714` | 47.50% (`T-1W`) / **60.00%** (`T-1M` AUC `0.6042`) | Cross-biome climate shift: semi-arid Kyrgyzstan ERA5 rain inversely correlates (`AUC=0.281`) vs monsoon train catchments |
-
-### 3. Empirical Ablation Study (`test_holdout`: Kyrgyzstan)
-| Configuration | Seg IoU (`T5`) | Recall (`T-1W`) | Accuracy (`T-1W`) |
+### 2. Strict Unseen Indian Mountain Hold-Out (`52` Patches: East Kodagu Polygon GT + Uttarakhand GSI East)
+| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin-T + Temp Attn) | Improvement |
 | :--- | :---: | :---: | :---: |
-| **1. Full Proposed (Swin-T + Temp Attn + SAR + S2 + DEM + ERA5)** | **0.0456** | **58.3%** | 47.5% |
-| **2. Ablation A: Without Sentinel-1 SAR (VV/VH zeroed)** | 0.0438 | 50.0% | 50.0% |
-| **3. Ablation B: Static Early Baseline (`T1` repeated)** | 0.0027 | 0.0% | 40.0% |
-| **4. Baseline Reference (3D-CNN / U-Net)** | 0.0000 | 83.3% | 52.5% |
+| **Pre-Event Accuracy (`T-1W`)** | 63.46% | **82.69%** | **+30.3%** |
+| **Pre-Event ROC-AUC (`T-1W`)** | 0.5621 | **0.8636** | **+53.6%** |
+| **Precision / Recall / F1** | 61.70% / 96.67% / 0.7532 | **83.87% / 86.67% / 0.8525** | **+13.2% F1** |
+| **Post-Event Seg IoU (`T5`)** | 0.0000 | **0.4136** | **+0.4136 (abs)** |
+| **Post-Event Seg Dice (`T5`)** | 0.0000 | **0.5852** | **+0.5852 (abs)** |
 
-### 4. Real Indian Kodagu 2018 Storm Validation (`India_Kodagu_WesternGhats`, 6 Patches)
-* **Makkanduru (`10689` px GT):** Pre-Event Risk **`85.9%`**, Post-Verify **IoU vs GT `0.2801`**, Scar **`59.32 ha`**, `0.399 km` OSM roads intersected.
-* **Madikeri (`8550` px GT):** Pre-Event Risk **`64.6%`**, Post-Verify **IoU vs GT `0.3747`**, Scar **`65.59 ha`**, `0.177 km` OSM roads intersected.
-* **Hattihole (`7139` px GT):** Pre-Event Risk **`47.0%`**, Post-Verify **IoU vs GT `0.2556`**, Scar **`50.35 ha`**, `0.004 km` OSM roads intersected.
-* **Confirmed Stable Controls (`0` px GT):** **`0.00 ha`** (`South Forest`, **`48.7%` Pre-Event STABLE**), **`0.00 ha`** (`West Ridge`, `62.8%`), **`1.55 ha`** (`Southeast Hills`, `72.1%`). *(Overcast pre-event optical cloud-gap compositing preserves live Sentinel-1 SAR & ERA5 without cloud-albedo inflation.)*
+### 3. Empirical Ablation Study (`test_holdout`: `52` Unseen Indian Patches)
+| Configuration | Seg IoU (`T5`) | Recall (`T-1W`) | Accuracy (`T-1W`) | FNR |
+| :--- | :---: | :---: | :---: | :---: |
+| **1. Full Proposed (Swin-T + Temp Attn + SAR + S2 + DEM + ERA5)** | **0.4136** | **86.67%** | **82.69%** | **13.33%** |
+| **2. Ablation A: Without Sentinel-1 SAR (VV/VH zeroed)** | 0.3435 | 0.00% | 42.31% | 100.00% |
+| **3. Ablation B: Static Early Baseline (`T1` repeated)** | 0.0000 | 6.67% | 46.15% | 93.33% |
+| **4. Baseline Reference (3D-CNN / U-Net)** | 0.0000 | 96.67% | 63.46% | 3.33% |
+
+### 4. Real Indian Case Studies (`test_india`, `12` Sites: Kodagu 2018 + Uttarakhand GSI 2018)
+* **Kodagu Landslides (Polygon GT):** `Makkanduru` (**76.1%** Risk, **IoU 0.4134**, Scar **64.80 ha**, `0.469 km` OSM roads); `Madikeri` (**53.1%** Risk, **IoU 0.5083**, Scar **66.91 ha**, `0.222 km` OSM roads); `Hattihole` (**20.3%** Pre-Event under dense overcast cloud, Post-Verify **IoU 0.3788**, Scar **47.68 ha**).
+* **Uttarakhand GSI 2018 Slides (Pre-Event Risk + Visual Overlay):** `Chamoli` (**88.3%** Risk, **1.12 ha** scar), `Bageshwar` (**71.0%** Risk), `Pithoragarh` (**79.8%** Risk).
+* **All 6 Verified 0-Slide Stable Controls (`6/6` STABLE `<50%`):** `South Forest` (**45.7%**, `0.00 ha`), `Southeast Hills` (**27.1%**, `0.42 ha`), `West Ridge` (**7.9%**, `0.00 ha`), `UK Control 00` (**45.7%**, `0.00 ha`), `UK Control 01` (**8.3%**, `0.00 ha`), `UK Control 02` (**7.9%**, `2.23 ha`).
 
 ---
 

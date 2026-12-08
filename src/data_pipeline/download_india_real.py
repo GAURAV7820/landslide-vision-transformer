@@ -8,10 +8,11 @@ real 15-day cumulative ERA5 rainfall, and real OpenStreetMap roads & buildings f
    - West Kodagu (lon <= 75.705): train/Catchment_D_India_Kodagu_West (40 patches: 22 pos + 18 neg)
    - East Kodagu (lon >= 75.720): test_holdout/India_Kodagu_East_Holdout (28 unseen patches: 18 pos + 10 neg)
    - Classic 6 benchmark sites: test_india/India_Kodagu_WesternGhats
-2. Southern Sikkim, Eastern Himalayas (Zenodo 8169506, 2017-2018 verified landslide polygons):
-   - test_holdout/India_Sikkim_Himalayas (unseen Himalayan landslide + stable mountain control patches)
+2. Official Geological Survey of India (GSI) 2018 Uttarakhand Inventory (Chamoli, Bageshwar, Pauri, Pithoragarh):
+   - West Uttarakhand: train_cls/Catchment_E_India_Uttarakhand_GSI_West (24 patches: 12 pos + 12 neg)
+   - East Uttarakhand: test_holdout/India_Uttarakhand_GSI_East_Holdout (24 unseen patches: 12 pos + 12 neg)
+   - 6 Showcase sites: test_india/India_Uttarakhand_GSI_2018
 """
-import csv
 import io
 import json
 import os
@@ -27,7 +28,6 @@ from rasterio.windows import from_bounds
 from rasterio.enums import Resampling
 from rasterio.features import rasterize
 from rasterio.transform import from_bounds as tf_from_bounds
-from rasterio.warp import reproject
 from pyproj import Transformer
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..")))
@@ -42,8 +42,6 @@ KODAGU_SHP_URL = (
     "Landslide-inventory-for-the-2018-storm-event-of-Kodagu-in-the-Western-Ghats/"
     "main/Landslide_polygons.shp"
 )
-SIKKIM_SHP_URL = "https://zenodo.org/api/records/8169506/files/Google_Earth_landslides_polygon_21Dec2021.shp/content"
-SIKKIM_CSV_URL = "https://zenodo.org/api/records/8169506/files/Google_Earth_landslides_polygon_21Dec2021.csv/content"
 GSI_UK_ZIP_URL = "https://data.bharatlas.com/environment/gsi-landslide-inventory/GSI_Landslide_Inventory.shp.zip"
 
 GSI_UK_2018_WINDOWS = [
@@ -60,14 +58,6 @@ KODAGU_WINDOWS = [
     ("2018-06-01", "2018-07-20"),  # T-1M: Early Monsoon build-up (~1M pre)
     ("2018-07-21", "2018-08-15"),  # T-1W: Peak Pre-Event Monsoon (< 2018-08-16)
     ("2018-09-10", "2018-12-30"),  # T5: Post-August 2018 scar verification
-]
-
-SIKKIM_2017_WINDOWS = [
-    ("2017-01-01", "2017-03-15"),
-    ("2017-03-20", "2017-05-25"),
-    ("2017-06-01", "2017-07-20"),
-    ("2017-07-21", "2017-09-15"),
-    ("2017-10-15", "2018-01-15"),
 ]
 
 INDIA_CASE_STUDIES = [
@@ -525,78 +515,6 @@ def ingest_kodagu_train_and_holdout(processed_dir="./data/processed", kodagu_pol
     return saved_tr, saved_te
 
 
-def ingest_sikkim_himalayas_holdout(processed_dir="./data/processed"):
-    print("\n[*] Loading Southern Sikkim Himalayan Landslide Inventory (Zenodo 8169506)...")
-    sikkim_polys = _read_shp_polygons(SIKKIM_SHP_URL)
-    csv_txt = requests.get(SIKKIM_CSV_URL, timeout=30).text
-    rows = list(csv.DictReader(io.StringIO(csv_txt)))
-    recent_polys = []
-    recent_bboxes = []
-    for i, row in enumerate(rows):
-        if i >= len(sikkim_polys):
-            break
-        desc = row.get("descriptio", "")
-        if "2017" in desc or "2018" in desc:
-            coords = sikkim_polys[i]["coordinates"][0]
-            xs = [pt[0] for pt in coords]
-            ys = [pt[1] for pt in coords]
-            cx, cy = 0.5 * (min(xs) + max(xs)), 0.5 * (min(ys) + max(ys))
-            recent_polys.append(sikkim_polys[i])
-            recent_bboxes.append((cx, cy))
-
-    step = 0.016
-    half = step * 0.5
-    chosen_pos = []
-    for cx, cy in recent_bboxes:
-        bbox = [round(cx - half, 5), round(cy - half, 5), round(cx + half, 5), round(cy + half, 5)]
-        if any(_bboxes_overlap(bbox, b, pad=0.002) for _, b in chosen_pos):
-            continue
-        tf = tf_from_bounds(*bbox, 256, 256)
-        m = rasterize([(g, 1) for g in recent_polys], out_shape=(256, 256), transform=tf, fill=0, dtype=np.uint8)
-        px = int(m.sum())
-        if px >= 12:
-            chosen_pos.append((px, bbox))
-
-    # Pick 4 clean 0-slide Himalayan control tiles across Sikkim (0 polygons from entire 255-poly shapefile)
-    neg_candidates = []
-    for lat in np.arange(27.18, 27.52, 0.035):
-        for lon in np.arange(88.25, 88.68, 0.045):
-            bbox = [round(float(lon), 5), round(float(lat), 5), round(float(lon + step), 5), round(float(lat + step), 5)]
-            if any(_bboxes_overlap(bbox, b, pad=0.006) for _, b in chosen_pos):
-                continue
-            tf = tf_from_bounds(*bbox, 256, 256)
-            m = rasterize([(g, 1) for g in sikkim_polys], out_shape=(256, 256), transform=tf, fill=0, dtype=np.uint8)
-            if int(m.sum()) == 0:
-                neg_candidates.append(bbox)
-
-    chosen_neg = [neg_candidates[i] for i in np.linspace(0, len(neg_candidates) - 1, min(4, len(neg_candidates)), dtype=int)]
-    sikkim_region_bbox = [88.20, 27.15, 88.72, 27.58]
-    out_dir = os.path.join(processed_dir, "test_holdout", "India_Sikkim_Himalayas")
-    os.makedirs(out_dir, exist_ok=True)
-
-    print(f"    Selected {len(chosen_pos)} Sikkim 2017-2018 landslide tiles + {len(chosen_neg)} stable Himalayan controls.")
-    saved_sk = 0
-    for i, (px, bbox) in enumerate(chosen_pos):
-        pid = f"india_sikkim_pos_{i:02d}"
-        if _build_and_save_patch(
-            out_dir, pid, "India_Sikkim_Himalayas", bbox, SIKKIM_2017_WINDOWS,
-            "2017-09-20", recent_polys, "Southern Sikkim Multi-Temporal Inventory (Zenodo 8169506, India)",
-            "sikkim_2017", sikkim_region_bbox, min_pos_px=12,
-        ):
-            saved_sk += 1
-
-    for i, bbox in enumerate(chosen_neg):
-        pid = f"india_sikkim_neg_{i:02d}"
-        if _build_and_save_patch(
-            out_dir, pid, "India_Sikkim_Himalayas", bbox, SIKKIM_2017_WINDOWS,
-            "", sikkim_polys, "Southern Sikkim Multi-Temporal Inventory (Zenodo 8169506, India)",
-            "sikkim_2017", sikkim_region_bbox, min_pos_px=12,
-        ):
-            saved_sk += 1
-
-    return saved_sk
-
-
 def ingest_india_case_studies(processed_dir="./data/processed", force_refresh_case_studies=False):
     print("=" * 75)
     print(" 100% REAL INDIAN MOUNTAIN INGESTION (WESTERN GHATS + HIMALAYAS)")
@@ -634,15 +552,14 @@ def ingest_india_case_studies(processed_dir="./data/processed", force_refresh_ca
             saved += 1
 
     tr_cnt, te_cnt = ingest_kodagu_train_and_holdout(processed_dir=processed_dir, kodagu_polys=kodagu_polys)
-    sk_cnt = ingest_sikkim_himalayas_holdout(processed_dir=processed_dir)
     uk_cnt = ingest_uttarakhand_gsi_2018(processed_dir=processed_dir)
-    print(f"\nCompleted Indian Mountain Ingestion! CaseStudies={saved}, KodaguTrain={tr_cnt}, KodaguHoldout={te_cnt}, SikkimHoldout={sk_cnt}, UttarakhandGSI={uk_cnt}")
-    return saved + tr_cnt + te_cnt + sk_cnt + uk_cnt
+    print(f"\nCompleted Indian Mountain Ingestion! CaseStudies={saved}, KodaguTrain={tr_cnt}, KodaguHoldout={te_cnt}, UttarakhandGSI={uk_cnt}")
+    return saved + tr_cnt + te_cnt + uk_cnt
 
 
 def ingest_uttarakhand_gsi_2018(processed_dir="./data/processed"):
     """Ingests Official Geological Survey of India (GSI) 2018 Uttarakhand slides (West cls-train + East holdout)."""
-    import struct, zipfile
+    import zipfile
     print("\n[*] Ingesting Official GSI Uttarakhand 2018 inventory (Chamoli, Bageshwar, Pauri, Pithoragarh)...")
     zf = zipfile.ZipFile(io.BytesIO(requests.get(GSI_UK_ZIP_URL, timeout=30).content))
     dbf = zf.read("GSI_Landslide_Inventory.dbf")

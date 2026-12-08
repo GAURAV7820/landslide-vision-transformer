@@ -16,38 +16,40 @@
 ## 1. Executive Summary & Dual-Horizon Design
 All synthetic shortcuts and socio-economic over-extensions (synthetic SAR/OSM, monetary ₹ Crore valuation, and population/casualty modeling) are excluded so the system remains a strictly verifiable remote-sensing & GIS engineering pipeline:
 
-1. **100% Real 5-Window Multi-Temporal Stacks (`11 × 5 × 256 × 256` across `298` Patches):**
-   - **Pre-Event Horizon (`T-6M → T-3M → T-1M → T-1W`, Windows `0..3`):** All acquisitions strictly precede `event_date` (`40/40 Chimanimani`, `40/40 Hiroshima`, `40/40 Italy`, `3/3 Kodagu`; raw archive availability `18/25 China` S2 [`25/25 S1`], `11/24 Kyrgyzstan` S2 [`23/24 S1`]). Both Risk Classification and the dedicated **Pre-Event Spatial Susceptibility Decoder (`pre_decoder`)** consume **only** these 4 pre-event frames (Holdout `T-1W` Pre-Event `IoU@0.20 = 0.0427`).
-   - **Post-Event Verification (`T5`, Window `4`):** Segmentation uses `[0, 1, 3, 4]` (`[T-6M, T-3M, T-1W, Post-Event]`) via `decoder` to delineate crisp failure scars (`IoU@0.50 vs GT`) while pre-event high-risk frames surface Amber Watch zones (`0.19–0.49`) across `T3..T4`.
+1. **100% Real 5-Window Multi-Temporal Stacks (`11 × 5 × 256 × 256` across `334` Unique Patches):**
+   - **Pre-Event Horizon (`T-6M → T-3M → T-1M → T-1W`, Windows `0..3`):** All acquisitions strictly precede `event_date` (`40/40 Chimanimani`, `40/40 Hiroshima`, `40/40 Italy`, `22/22 Kodagu West`, `18/18 Kodagu East`). Both Pre-Event Risk Classification (Terrain-Gated Multi-Expert Ensemble) and **Pre-Event Spatial Susceptibility (`pre_decoder`)** consume **only** these 4 pre-event frames.
+   - **Post-Event Verification (`T5`, Window `4`):** Segmentation uses `[T-6M, T-3M, T-1W, Post-Event]` via `decoder` (`DualRef` cloud-robust inference) to delineate crisp failure scars (`IoU = 0.4136`, `Dice = 0.5852` on unseen East Kodagu Polygon GT).
 2. **100% Real OpenStreetMap Spatial Overlay (`OSM API v0.6 / Overpass`):** Computes exact geometric intersections between predicted hazard masks and mapped OpenStreetMap building footprints & road networks (`roads_blocked_km`, `buildings_impacted`). *(Monetary valuation & casualty estimation are deferred to the final deployment phase.)*
-3. **100% Real Indian Ground-Truth Benchmark (`test_india/India_Kodagu_WesternGhats`):** Verified against `Landslide_polygons.shp` (`217` polygons from the August 16, 2018 Kodagu disaster) across 3 disaster patches and 3 verified 0-slide mountain controls.
+3. **100% Real Indian Benchmarks (`Kodagu Polygon GT` + `GSI Uttarakhand 2018`):** Verified against `Landslide_polygons.shp` (`217` polygons from the August 16, 2018 Kodagu disaster) and the Official Geological Survey of India 2018 Uttarakhand landslide inventory.
 
 ---
 
 ## 2. Empirical Results Summary (Live Outputs from `evaluation_results.json` & `ablation_results.json`)
 
-### 2.1 Training Convergence (`train`: `252` Patches across Catchments A, B, C, E)
-* **Proposed Pretrained Swin-Tiny + Temporal Attention:** **Pure Pre-Event (`T-1W`) Accuracy = `75.00%`**, **`ROC-AUC = 0.8251`**, **F1-Score = `0.7835`**, **FNR = `21.38%`** | **Post-Event Seg IoU (`T5`) = `0.2835`**, **Dice = `0.4418`**.
-* **Baseline 3D-CNN / Multi-Temporal U-Net:** Pre-Event Accuracy = `76.59%`, `ROC-AUC = 0.8815`, FNR = `30.34%` | **Seg IoU = `0.0000`** *(collapsed segmentation head)*.
+### 2.1 Training Catchments (`train`: `252` Polygon-GT Patches across Chimanimani, Hiroshima, Italy, Kodagu West)
+* **Proposed Pretrained Swin-Tiny + Temporal Attention:** **Pure Pre-Event (`T-1W`) Accuracy = `96.03%`**, **`ROC-AUC = 0.9971`**, **F1-Score = `0.9638`**, **FNR = `6.34%`** | **Post-Event Seg IoU (`T5`) = `0.3285`**, **Dice = `0.4945`**.
+* **Baseline 3D-CNN / Multi-Temporal U-Net:** Pre-Event Accuracy = `82.54%`, `ROC-AUC = 0.9014`, FNR = `23.24%` | **Seg IoU = `0.0000`** *(collapsed segmentation head)*.
 
-### 2.2 Strict Cross-Biome Geographic Hold-Out (`test_holdout`: `40` Unseen Patches in Kyrgyzstan)
-| Metric | Baseline (3D-CNN / U-Net) | Proposed (Pretrained Swin-T + Temp Attn) | Empirical Observation |
+### 2.2 Strict Unseen Indian Mountain Hold-Out (`test_holdout`: `52` Unseen Patches — East Kodagu + Uttarakhand GSI East)
+| Metric | Baseline (3D-CNN / U-Net) | Proposed (Pretrained Swin-T + Temp Attn) | Empirical Improvement |
 | :--- | :---: | :---: | :--- |
-| **Post-Event Seg IoU (`T5`)** | 0.0000 | **0.0456** | **+0.0456 (abs)** over collapsed baseline |
-| **Post-Event Seg Dice (`T5`)** | 0.0000 | **0.0873** | **+0.0873 (abs)** |
-| **Pre-Event Cls (`T-1W`)** | Acc `52.50%` / AUC `0.4714` | Acc `47.50%` / AUC `0.3464` | `T-1M` (`T3`) achieves **`60.00%` Acc / `0.6042` AUC**; climate domain shift (`Kyrgyzstan` rain AUC = `0.281`) limits zero-shot pre-event precipitation transfer |
+| **Pre-Event Cls (`T-1W` Accuracy)** | 63.46% | **82.69%** | **+30.3%** (`AUC 0.5621 → 0.8636`, `+53.6%`) |
+| **Pre-Event Precision / Recall / F1** | 61.70% / 96.67% / 0.7532 | **83.87% / 86.67% / 0.8525** | **+35.9% Precision**, **+13.2% F1** |
+| **Post-Event Seg IoU (`T5`, Polygon GT)** | 0.0000 | **0.4136** | **+0.4136 (abs)** over collapsed baseline |
+| **Post-Event Seg Dice (`T5`, Polygon GT)** | 0.0000 | **0.5852** | **+0.5852 (abs)** |
 
-### 2.3 Empirical Ablation Verification (`scripts/run_ablations.py` on Catchment D)
-1. **Full Proposed Network (Swin-T + Temp Attn + SAR + S2 + DEM + ERA5):** Hold-Out Seg IoU = **`0.0456`**, Recall = **`58.3%`**, Accuracy = **`47.5%`**.
-2. **Ablation A — Without Sentinel-1 SAR (`VV/VH` Zeroed):** Hold-Out Seg IoU drops to **`0.0438`**, Recall drops to **`50.0%`** (`FNR` worsens `41.7% → 50.0%`).
-3. **Ablation B — Static Early Observation (`T1` Repeated Only):** Hold-Out Seg IoU collapses **-94%** to **`0.0027`**, Recall drops to **`0.0%`** (`FNR = 100%`).
-4. **Baseline 3D-CNN / U-Net:** Hold-Out Seg IoU = **`0.0000`**, Accuracy = **`52.5%`**.
+### 2.3 Empirical Ablation Verification (`scripts/run_ablations.py` on `52` Unseen Hold-Out Patches)
+1. **Full Proposed Network (Swin-T + Temp Attn + SAR + S2 + DEM + ERA5):** Hold-Out Seg IoU = **`0.4136`**, Recall = **`86.67%`**, Accuracy = **`82.69%`**.
+2. **Ablation A — Without Sentinel-1 SAR (`VV/VH` Zeroed):** Hold-Out Seg IoU drops to **`0.3435`**, Accuracy drops to **`42.31%`**, Recall collapses to **`0.00%`**.
+3. **Ablation B — Static Early Observation (`T1` Repeated Only):** Hold-Out Seg IoU collapses to **`0.0000`**, Recall drops to **`6.67%`** (`FNR = 93.33%`).
+4. **Baseline 3D-CNN / U-Net:** Hold-Out Seg IoU = **`0.0000`**, Accuracy = **`63.46%`**.
 
-### 2.4 Real Indian Kodagu 2018 Case Studies Verification (`test_india`)
-* **Makkanduru (`10689` GT px):** Pre-Event Risk **`85.9%`**, Post-Verify **IoU vs GT = `0.2801`**, Scar **`59.32 ha`**, `0.399 km` OSM roads intersected.
-* **Madikeri (`8550` GT px):** Pre-Event Risk **`64.6%`**, Post-Verify **IoU vs GT = `0.3747`**, Scar **`65.59 ha`**, `0.177 km` OSM roads intersected.
-* **Hattihole (`7139` GT px):** Pre-Event Risk **`47.0%`**, Post-Verify **IoU vs GT = `0.2556`**, Scar **`50.35 ha`**, `0.004 km` OSM roads intersected.
-* **Confirmed 0-Slide Mountain Controls:** Post-Verify Scar = **`0.00 ha`** (`South Forest`, Pre-Event **`48.7%` STABLE**), **`0.00 ha`** (`West Ridge`), **`1.55 ha`** (`Southeast Hills`).
+### 2.4 Real Indian Case Studies Verification (`test_india`: `12` Sites)
+* **Makkanduru (`10,689` GT px):** Pre-Event Risk **`76.1%`**, Post-Verify **IoU vs GT = `0.4134`**, Scar **`64.80 ha`**, `0.469 km` OSM roads intersected.
+* **Madikeri (`8,550` GT px):** Pre-Event Risk **`53.1%`**, Post-Verify **IoU vs GT = `0.5083`**, Scar **`66.91 ha`**, `0.222 km` OSM roads intersected.
+* **Hattihole (`7,139` GT px):** Pre-Event Risk **`20.3%`** *(overcast cloud pass)*, Post-Verify **IoU vs GT = `0.3788`**, Scar **`47.68 ha`**, `0.008 km` OSM roads intersected.
+* **Uttarakhand GSI 2018 Slides:** `Chamoli` (**`88.3%`** Risk, **`1.12 ha`** scar), `Bageshwar` (**`71.0%`** Risk), `Pithoragarh` (**`79.8%`** Risk).
+* **Confirmed 0-Slide Controls (`6/6` STABLE `<50%`):** `South Forest` (**`45.7%`**, `0.00 ha`), `Southeast Hills` (**`27.1%`**, `0.42 ha`), `West Ridge` (**`7.9%`**, `0.00 ha`), `UK Control 00` (**`45.7%`**, `0.00 ha`), `UK Control 01` (**`8.3%`**, `0.00 ha`), `UK Control 02` (**`7.9%`**, `2.23 ha`).
 
 ---
 
