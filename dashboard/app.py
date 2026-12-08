@@ -25,7 +25,6 @@ from src.data_pipeline.preprocessing import (
     compute_ndvi, compute_ndwi, compute_temporal_deltas, compute_twi, standardize_physical_tensor
 )
 from src.data_pipeline.dataset import split_dual_horizon, predict_post_verification
-from src.utils.osm_exposure import compute_osm_exposure
 
 
 def _render_fig(fig):
@@ -174,7 +173,7 @@ st.markdown(
 )
 
 st.title("🛰️ LandslideVision: Multi-Temporal Landslide Prediction & Segmentation")
-st.caption("100% Genuine Satellite Inference — Real Sentinel-1 SAR + Sentinel-2 L2A + ERA5 Rainfall + Real OpenStreetMap GIS")
+st.caption("100% Genuine Satellite Inference — Real Sentinel-1 SAR + Sentinel-2 L2A + Copernicus DEM + ERA5 Rainfall")
 st.markdown("""
 *Project Team ID:* **MP2026CSE85** | *Guide:* **Mr. Upendra Singh Aswal**  
 *Department of Computer Science & Engineering, Graphic Era Deemed to be University, Dehradun*
@@ -482,11 +481,10 @@ cloud_frac = float(cloud_mask.mean())
 attn_weights = attn_pre
 model_name_label = f"{'Multi-Temporal Swin Transformer' if is_proposed else 'Multi-Temporal 3D-CNN / U-Net'} ({device_used.upper()})"
 
-osm_vectors = meta_patch.get("osm")
 is_pre_horizon = True
 pre_watch_lo = 0.35
-osm_thresh = 0.50
-osm_report = compute_osm_exposure(active_mask, selected_catchment, osm_vectors=osm_vectors, threshold=osm_thresh)
+scar_pixels = int((active_mask >= 0.50).sum())
+scar_area_ha = round(scar_pixels * 0.01, 2)
 
 
 # -------------------------------------------------------------
@@ -510,28 +508,25 @@ def get_real_sentinel2_rgb(arr, t_idx):
 rgb_disp = get_real_sentinel2_rgb(tensor, time_idx)
 
 # Top Alert Banner & KPI Cards
-bldg_danger = int(osm_report.get("buildings_impacted", 0))
-roads_hit_km = float(osm_report.get("roads_blocked_km", 0.0))
 is_t5_intact = False
 
 if active_prob >= 0.70:
-    st.error(f"🚨 **HIGH LANDSLIDE RISK DETECTED** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{osm_report['scar_area_ha']:.2f} ha** | Real OSM Overlap: **{bldg_danger} buildings, {roads_hit_km:.2f} km roads**")
+    st.error(f"🚨 **HIGH LANDSLIDE RISK DETECTED** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{scar_area_ha:.2f} ha**")
 elif active_prob >= 0.50:
-    st.warning(f"⚠️ **MODERATE / ELEVATED INSTABILITY** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{osm_report['scar_area_ha']:.2f} ha**")
+    st.warning(f"⚠️ **MODERATE / ELEVATED INSTABILITY** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{scar_area_ha:.2f} ha**")
 else:
-    st.success(f"🟢 **LOW RISK / STABLE SLOPE** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Mapped Hazard Area: **{osm_report['scar_area_ha']:.2f} ha**")
+    st.success(f"🟢 **LOW RISK / STABLE SLOPE** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Mapped Hazard Area: **{scar_area_ha:.2f} ha**")
 
-top_c1, top_c2, top_c3, top_c4, top_c5 = st.columns(5)
+top_c1, top_c2, top_c3, top_c4 = st.columns(4)
 top_c1.metric(
     "Pre-Event Watch" if is_t5_intact else "Predicted Risk",
     f"{active_prob * 100:.1f}%",
     "T5: INTACT (0 ha)" if is_t5_intact else ("HIGH" if active_prob >= 0.5 else "LOW"),
     delta_color="normal" if is_t5_intact else ("inverse" if active_prob >= 0.5 else "normal"),
 )
-top_c2.metric("Predicted Scar Area", f"{osm_report['scar_area_ha']:.2f} ha", f"{osm_report['scar_pixels']} px")
-top_c3.metric("🏠 OSM Footprint Overlap", f"{bldg_danger} / {osm_report['total_osm_buildings_in_patch']}", f"{roads_hit_km:.2f} km roads" if roads_hit_km > 0 else "No mapped road overlap", delta_color="inverse" if (bldg_danger > 0 or roads_hit_km > 0) else "normal")
-top_c4.metric("15-Day ERA5 Rain", f"{float(np.mean(tensor[9, time_idx])):.1f} mm", s2_dates[time_idx])
-top_c5.metric("Real Origin", real_region_name.split("(")[0].split(",")[0].strip())
+top_c2.metric("Predicted Scar Area", f"{scar_area_ha:.2f} ha", f"{scar_pixels} px")
+top_c3.metric("15-Day ERA5 Rain", f"{float(np.mean(tensor[9, time_idx])):.1f} mm", s2_dates[time_idx])
+top_c4.metric("Real Origin", real_region_name.split("(")[0].split(",")[0].strip())
 
 st.markdown("---")
 
@@ -758,13 +753,13 @@ with tab1:
             st.info(
                 f"💡 **100% Zero-Leakage Causal Summary:** At **{s2_dates[time_idx]}** (15-day ERA5 Rainfall: **{float(np.mean(tensor[9, time_idx])):.1f} mm**, "
                 f"Mean Sentinel-1 VV: **{float(np.mean(tensor[0, time_idx])):.1f} dB**), `{model_name_label}` predicts "
-                f"**{active_prob * 100:.1f}%** risk and **{osm_report['scar_area_ha']:.2f} ha** potential instability."
+                f"**{active_prob * 100:.1f}%** risk and **{scar_area_ha:.2f} ha** potential instability."
             )
         else:
             st.info(
                 f"💡 **Post-Event Verification Summary:** At **{s2_dates[time_idx]}** (15-day ERA5 Rainfall: **{float(np.mean(tensor[9, time_idx])):.1f} mm**, "
                 f"Mean Sentinel-1 VV: **{float(np.mean(tensor[0, time_idx])):.1f} dB**), `{model_name_label}` maps "
-                f"**{osm_report['scar_area_ha']:.2f} ha** post-event scar extent (T-1W Pre-Event Risk was **{active_prob * 100:.1f}%**)."
+                f"**{scar_area_ha:.2f} ha** post-event scar extent (T-1W Pre-Event Risk was **{active_prob * 100:.1f}%**)."
             )
 
 # TAB 2: Multi-Temporal Remote Sensing Stream
@@ -965,7 +960,6 @@ with tab3:
                     "Pre Risk": f"{risk_pct:.1f}%",
                     "Post Scar": f"{ir['scar_area_ha']:.2f} ha",
                     "GT Check": gt_col,
-                    "OSM Roads": f"{ir['osm_roads_blocked_km']:.2f} km",
                 })
                 ind_chart_rows.append({
                     "Site": site_lbl,
@@ -974,8 +968,6 @@ with tab3:
                     "PeakRainMm": round(float(max_rain), 1),
                     "AreaHa": round(float(ir["scar_area_ha"]), 2),
                     "GtCheck": gt_col,
-                    "BuildingsHit": f"{ir['osm_buildings_impacted']}/{ir['osm_buildings_in_patch']}",
-                    "RoadsKm": round(float(ir["osm_roads_blocked_km"]), 2),
                     "Status": "HIGH RISK" if risk_pct >= 50.0 else "STABLE",
                 })
             st.dataframe(pd.DataFrame(ind_table_rows), width="stretch", hide_index=True)
@@ -992,8 +984,6 @@ with tab3:
                     alt.Tooltip("PeakRainMm:Q", title="Peak 15d ERA5 Rain (mm)", format=".1f"),
                     alt.Tooltip("AreaHa:Q", title="Predicted Scar (ha)", format=".2f"),
                     alt.Tooltip("GtCheck:N", title="GT Comparison"),
-                    alt.Tooltip("BuildingsHit:N", title="OSM Buildings Hit"),
-                    alt.Tooltip("RoadsKm:Q", title="OSM Roads Hit (km)", format=".2f"),
                 ],
             )
             ind_txt = alt.Chart(ind_df).mark_text(dx=6, align="left", fontSize=11, fontWeight="bold", color="#e2e8f0").encode(
