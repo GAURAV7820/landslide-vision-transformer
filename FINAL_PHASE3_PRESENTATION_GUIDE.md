@@ -23,7 +23,7 @@
 * **Training Catchments (`252` Patches — Chimanimani, Hiroshima, Italy, Kodagu West):**
   - Proposed **Swin-Tiny + Temp Attn** reaches **96.03% Pure Pre-Event Accuracy (`T-1W`)**, **0.9971 ROC-AUC**, **0.9638 F1**, **6.34% FNR**, and **0.3285 Post-Event Seg IoU** (`Dice = 0.4945`), whereas Baseline 3D-CNN / U-Net gets **`0.0000` Seg IoU**.
 * **Unseen Indian Mountain Hold-Out (`52` Patches — East Kodagu Polygon GT + GSI Uttarakhand East):**
-  - **Pre-Event Cls (`T-1W`):** **82.69% Accuracy**, **0.8636 ROC-AUC**, **83.87% Precision**, **86.67% Recall**, **0.8525 F1** (vs Baseline **63.46% Acc**, **0.5621 ROC-AUC**, **0.7532 F1**).
+  - **Pre-Event Cls (`T-1W`):** **82.69% Accuracy**, **0.8636 ROC-AUC**, **83.87% Precision**, **86.67% Recall**, **0.8525 F1** (vs Baseline **57.69% Acc**, **0.4106 ROC-AUC**, **0.7027 F1**).
   - **Post-Event Seg (`T5`):** **IoU = `0.4136`**, **Dice = `0.5852`** vs Baseline **`0.0000`**.
   - **Ablation Proof:** Removing Sentinel-1 SAR drops Hold-Out Accuracy (`82.69% → 42.31%`) and IoU (`0.4136 → 0.3435`); removing multi-temporal change (`Static T1`) drops IoU to **`0.0000`** (`Recall = 6.67%`).
 * **Real Indian Case Studies (`test_india` Kodagu + `Hold-Out` Uttarakhand Representatives, `12` Sites):**

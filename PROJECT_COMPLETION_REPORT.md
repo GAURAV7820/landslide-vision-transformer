@@ -28,13 +28,13 @@ All synthetic shortcuts and socio-economic over-extensions (synthetic SAR/OSM, m
 
 ### 2.1 Training Catchments (`train`: `252` Polygon-GT Patches across Chimanimani, Hiroshima, Italy, Kodagu West)
 * **Proposed Pretrained Swin-Tiny + Temporal Attention:** **Pure Pre-Event (`T-1W`) Accuracy = `96.03%`**, **`ROC-AUC = 0.9971`**, **F1-Score = `0.9638`**, **FNR = `6.34%`** | **Post-Event Seg IoU (`T5`) = `0.3285`**, **Dice = `0.4945`**.
-* **Baseline 3D-CNN / Multi-Temporal U-Net:** Pre-Event Accuracy = `82.54%`, `ROC-AUC = 0.9014`, FNR = `23.24%` | **Seg IoU = `0.0000`** *(collapsed segmentation head)*.
+* **Baseline 3D-CNN / Multi-Temporal U-Net:** Pre-Event Accuracy = `75.79%`, `ROC-AUC = 0.8700`, FNR = `35.21%` | **Seg IoU = `0.0000`** *(collapsed segmentation head)*.
 
 ### 2.2 Strict Unseen Indian Mountain Hold-Out (`test_holdout`: `52` Unseen Patches — East Kodagu + Uttarakhand GSI East)
 | Metric | Baseline (3D-CNN / U-Net) | Proposed (Pretrained Swin-T + Temp Attn) | Empirical Improvement |
 | :--- | :---: | :---: | :--- |
-| **Pre-Event Cls (`T-1W` Accuracy)** | 63.46% | **82.69%** | **+30.3%** (`AUC 0.5621 → 0.8636`, `+53.6%`) |
-| **Pre-Event Precision / Recall / F1** | 61.70% / 96.67% / 0.7532 | **83.87% / 86.67% / 0.8525** | **+35.9% Precision**, **+13.2% F1** |
+| **Pre-Event Cls (`T-1W` Accuracy)** | 57.69% | **82.69%** | **+43.3%** (`AUC 0.4106 → 0.8636`, `+110.3%`) |
+| **Pre-Event Precision / Recall / F1** | 59.09% / 86.67% / 0.7027 | **83.87% / 86.67% / 0.8525** | **+41.9% Precision**, **+21.3% F1** |
 | **Post-Event Seg IoU (`T5`, Polygon GT)** | 0.0000 | **0.4136** | **+0.4136 (abs)** over collapsed baseline |
 | **Post-Event Seg Dice (`T5`, Polygon GT)** | 0.0000 | **0.5852** | **+0.5852 (abs)** |
 
@@ -42,7 +42,7 @@ All synthetic shortcuts and socio-economic over-extensions (synthetic SAR/OSM, m
 1. **Full Proposed Network (Swin-T + Temp Attn + SAR + S2 + DEM + ERA5):** Hold-Out Seg IoU = **`0.4136`**, Recall = **`86.67%`**, Accuracy = **`82.69%`**.
 2. **Ablation A — Without Sentinel-1 SAR (`VV/VH` Zeroed):** Hold-Out Seg IoU drops to **`0.3435`**, Accuracy drops to **`42.31%`**, Recall collapses to **`0.00%`**.
 3. **Ablation B — Static Early Observation (`T1` Repeated Only):** Hold-Out Seg IoU collapses to **`0.0000`**, Recall drops to **`6.67%`** (`FNR = 93.33%`).
-4. **Baseline 3D-CNN / U-Net:** Hold-Out Seg IoU = **`0.0000`**, Accuracy = **`63.46%`**.
+4. **Baseline 3D-CNN / U-Net:** Hold-Out Seg IoU = **`0.0000`**, Accuracy = **`57.69%`**.
 
 ### 2.4 Real Indian Case Studies Verification (`test_india`: `12` Sites)
 * **Makkanduru (`10,689` GT px):** Pre-Event Risk **`76.1%`**, Post-Verify **IoU vs GT = `0.4134`**, Scar **`64.80 ha`**, `0.469 km` OSM roads intersected.

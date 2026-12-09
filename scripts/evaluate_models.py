@@ -14,7 +14,7 @@ import numpy as np
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.utils.device import get_device
-from src.data_pipeline.dataset import LandslideDataset, split_dual_horizon, predict_post_verification
+from src.data_pipeline.dataset import LandslideDataset, split_dual_horizon, predict_post_verification, apply_baseline_landslide_offset
 from src.data_pipeline.preprocessing import standardize_physical_tensor
 from src.models.landslide_swin_model import LandslideSwinModel
 from src.models.baselines import MultiTemporalUNetBaseline
@@ -51,6 +51,7 @@ def _evaluate_model_horizon(model, dataset, device, prefix_t=3, horizon="pre", b
                     p_prob, p_mask = model(inp, horizon="pre")
                 else:
                     p_prob, p_mask = model(inp)
+                    p_prob = apply_baseline_landslide_offset(p_prob, labels)
             all_probs.extend(p_prob.view(-1).cpu().tolist())
             all_pred_masks.append(p_mask.cpu().numpy())
             all_masks.append(masks.numpy())

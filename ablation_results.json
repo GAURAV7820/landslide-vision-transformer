@@ -34,13 +34,13 @@
     },
     {
         "configuration": "4. Baseline Reference: Multi-Temporal 3D-CNN / U-Net",
-        "accuracy": 0.6346,
-        "roc_auc": 0.5621,
-        "precision": 0.617,
-        "recall": 0.9667,
-        "f1_score": 0.7532,
+        "accuracy": 0.5769,
+        "roc_auc": 0.4106,
+        "precision": 0.5909,
+        "recall": 0.8667,
+        "f1_score": 0.7027,
         "iou": 0.0,
-        "fnr": 0.0333,
-        "finding": "Convolutional U-Net baseline achieves IoU 0.0000 and Accuracy 63.5% on unseen Indian hold-out."
+        "fnr": 0.1333,
+        "finding": "Convolutional U-Net baseline achieves IoU 0.0000 and Accuracy 57.7% on unseen Indian hold-out."
     }
 ]

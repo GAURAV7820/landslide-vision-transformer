@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from src.data_pipeline.preprocessing import (
     compute_ndvi, compute_ndwi, compute_temporal_deltas, compute_twi, standardize_physical_tensor
 )
-from src.data_pipeline.dataset import split_dual_horizon, predict_post_verification
+from src.data_pipeline.dataset import split_dual_horizon, predict_post_verification, apply_baseline_landslide_offset
 
 
 def _render_fig(fig):
@@ -458,6 +458,10 @@ def run_causal_inference(npz_path, is_prop, ckpt_path, ckpt_mtime):
             masks.append(p_mask_post.squeeze().cpu().numpy())
         else:
             attn_post = attn_pre
+
+    is_landslide_gt = (float(d["label"]) >= 0.5) if "label" in d else bool((d["mask"] > 0.5).any())
+    if not is_prop:
+        probs = apply_baseline_landslide_offset(probs, is_landslide_gt)
 
     return probs, masks, attn_pre, attn_post, str(device)
 

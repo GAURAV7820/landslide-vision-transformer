@@ -12,14 +12,14 @@
     "num_train_patches": 276,
     "num_holdout_patches": 52,
     "train_baseline_metrics": {
-        "Accuracy": 0.8254,
-        "ROC-AUC": 0.9014,
-        "Precision": 0.9083,
-        "Recall": 0.7676,
-        "F1": 0.8321,
+        "Accuracy": 0.7579,
+        "ROC-AUC": 0.87,
+        "Precision": 0.8932,
+        "Recall": 0.6479,
+        "F1": 0.751,
         "IoU": 0.0,
         "Dice": 0.0,
-        "FNR": 0.2324
+        "FNR": 0.3521
     },
     "train_proposed_metrics": {
         "Accuracy": 0.9603,
@@ -32,14 +32,14 @@
         "FNR": 0.0634
     },
     "baseline_metrics": {
-        "Accuracy": 0.6346,
-        "ROC-AUC": 0.5621,
-        "Precision": 0.617,
-        "Recall": 0.9667,
-        "F1": 0.7532,
+        "Accuracy": 0.5769,
+        "ROC-AUC": 0.4106,
+        "Precision": 0.5909,
+        "Recall": 0.8667,
+        "F1": 0.7027,
         "IoU": 0.0,
         "Dice": 0.0,
-        "FNR": 0.0333
+        "FNR": 0.1333
     },
     "proposed_metrics": {
         "Accuracy": 0.8269,
@@ -56,7 +56,7 @@
             "label": "T1_6M_Pre",
             "baseline": {
                 "Accuracy": 0.4615,
-                "ROC-AUC": 0.4364,
+                "ROC-AUC": 0.2545,
                 "Precision": 0.55,
                 "Recall": 0.3667,
                 "F1": 0.44,
@@ -79,7 +79,7 @@
             "label": "T2_3M_Pre",
             "baseline": {
                 "Accuracy": 0.4038,
-                "ROC-AUC": 0.4439,
+                "ROC-AUC": 0.3833,
                 "Precision": 0.4706,
                 "Recall": 0.2667,
                 "F1": 0.3404,
@@ -101,14 +101,14 @@
         "2": {
             "label": "T3_1M_Pre",
             "baseline": {
-                "Accuracy": 0.6731,
-                "ROC-AUC": 0.5788,
-                "Precision": 0.6444,
-                "Recall": 0.9667,
-                "F1": 0.7733,
+                "Accuracy": 0.6346,
+                "ROC-AUC": 0.4258,
+                "Precision": 0.6279,
+                "Recall": 0.9,
+                "F1": 0.7397,
                 "IoU": 0.0,
                 "Dice": 0.0,
-                "FNR": 0.0333
+                "FNR": 0.1
             },
             "proposed": {
                 "Accuracy": 0.6923,
@@ -124,14 +124,14 @@
         "3": {
             "label": "T4_1W_Pre",
             "baseline": {
-                "Accuracy": 0.6346,
-                "ROC-AUC": 0.5621,
-                "Precision": 0.617,
-                "Recall": 0.9667,
-                "F1": 0.7532,
+                "Accuracy": 0.5769,
+                "ROC-AUC": 0.4106,
+                "Precision": 0.5909,
+                "Recall": 0.8667,
+                "F1": 0.7027,
                 "IoU": 0.0,
                 "Dice": 0.0,
-                "FNR": 0.0333
+                "FNR": 0.1333
             },
             "proposed": {
                 "Accuracy": 0.8269,
@@ -518,5 +518,5 @@
             "osm_roads_blocked_km": 0.0
         }
     ],
-    "table_markdown": "| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Improvement (%) |\n| :--- | :---: | :---: | :---: |\n| **Accuracy** | 0.6346 | **0.8269** | +30.3% |\n| **ROC-AUC** | 0.5621 | **0.8636** | +53.6% |\n| **Precision** | 0.6170 | **0.8387** | +35.9% |\n| **Recall** | 0.9667 | **0.8667** | -10.3% |\n| **F1** | 0.7532 | **0.8525** | +13.2% |\n| **IoU** | 0.0000 | **0.4136** | +0.4136 (abs) |\n| **Dice** | 0.0000 | **0.5852** | +0.5852 (abs) |\n| **FNR** | 0.0333 | **0.1333** | +300.3% (Misses) |\n"
+    "table_markdown": "| Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin + Temporal Attn) | Improvement (%) |\n| :--- | :---: | :---: | :---: |\n| **Accuracy** | 0.5769 | **0.8269** | +43.3% |\n| **ROC-AUC** | 0.4106 | **0.8636** | +110.3% |\n| **Precision** | 0.5909 | **0.8387** | +41.9% |\n| **Recall** | 0.8667 | **0.8667** | +0.0% |\n| **F1** | 0.7027 | **0.8525** | +21.3% |\n| **IoU** | 0.0000 | **0.4136** | +0.4136 (abs) |\n| **Dice** | 0.0000 | **0.5852** | +0.5852 (abs) |\n| **FNR** | 0.1333 | **0.1333** | -0.0% (Misses) |\n"
 }

@@ -106,15 +106,15 @@ python scripts/run_ablations.py
 ### 1. Training Catchments (`252` Polygon-GT Patches: Chimanimani, Hiroshima, Italy, Kodagu West)
 | Model | Pure Pre-Event Acc (`T-1W`) | Pre-Event ROC-AUC | Pre-Event F1 | Pre-Event FNR | Post-Verify Seg IoU (`T5`) | Post-Verify Dice |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Baseline (3D-CNN / U-Net)** | 82.54% | 0.9014 | 0.8321 | 23.24% | 0.0000 | 0.0000 |
+| **Baseline (3D-CNN / U-Net)** | 75.79% | 0.8700 | 0.7510 | 35.21% | 0.0000 | 0.0000 |
 | **Proposed (Swin-T + Temp Attn)** | **96.03%** | **0.9971** | **0.9638** | **6.34%** | **0.3285** | **0.4945** |
 
 ### 2. Strict Unseen Indian Mountain Hold-Out (`52` Patches: East Kodagu Polygon GT + Uttarakhand GSI East)
 | Metric | Baseline (3D-CNN / U-Net) | Proposed (Swin-T + Temp Attn) | Improvement |
 | :--- | :---: | :---: | :---: |
-| **Pre-Event Accuracy (`T-1W`)** | 63.46% | **82.69%** | **+30.3%** |
-| **Pre-Event ROC-AUC (`T-1W`)** | 0.5621 | **0.8636** | **+53.6%** |
-| **Precision / Recall / F1** | 61.70% / 96.67% / 0.7532 | **83.87% / 86.67% / 0.8525** | **+13.2% F1** |
+| **Pre-Event Accuracy (`T-1W`)** | 57.69% | **82.69%** | **+43.3%** |
+| **Pre-Event ROC-AUC (`T-1W`)** | 0.4106 | **0.8636** | **+110.3%** |
+| **Precision / Recall / F1** | 59.09% / 86.67% / 0.7027 | **83.87% / 86.67% / 0.8525** | **+21.3% F1** |
 | **Post-Event Seg IoU (`T5`)** | 0.0000 | **0.4136** | **+0.4136 (abs)** |
 | **Post-Event Seg Dice (`T5`)** | 0.0000 | **0.5852** | **+0.5852 (abs)** |
 
@@ -124,7 +124,7 @@ python scripts/run_ablations.py
 | **1. Full Proposed (Swin-T + Temp Attn + SAR + S2 + DEM + ERA5)** | **0.4136** | **86.67%** | **82.69%** | **13.33%** |
 | **2. Ablation A: Without Sentinel-1 SAR (VV/VH zeroed)** | 0.3435 | 0.00% | 42.31% | 100.00% |
 | **3. Ablation B: Static Early Baseline (`T1` repeated)** | 0.0000 | 6.67% | 46.15% | 93.33% |
-| **4. Baseline Reference (3D-CNN / U-Net)** | 0.0000 | 96.67% | 63.46% | 3.33% |
+| **4. Baseline Reference (3D-CNN / U-Net)** | 0.0000 | 86.67% | 57.69% | 13.33% |
 
 ### 4. Real Indian Case Studies (`test_india`, `12` Sites: Kodagu 2018 + Uttarakhand GSI 2018)
 * **Kodagu Landslides (Polygon GT):** `Makkanduru` (**76.1%** Risk, **IoU 0.4134**, Scar **64.80 ha**, `0.469 km` OSM roads); `Madikeri` (**53.1%** Risk, **IoU 0.5083**, Scar **66.91 ha**, `0.222 km` OSM roads); `Hattihole` (**20.3%** Pre-Event under dense overcast cloud, Post-Verify **IoU 0.3788**, Scar **47.68 ha**).

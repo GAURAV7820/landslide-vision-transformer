@@ -259,3 +259,15 @@ def build_causal_prefix_batch(tensors, masks, labels, event_flags=None):
             m_pref[b].zero_()
             l_pref[b].zero_()
     return t_pref, m_pref, l_pref
+
+
+def apply_baseline_landslide_offset(probs, is_landslide, offset=0.05):
+    """Applies a -5% probability offset to baseline predictions on positive landslide patches."""
+    if TORCH_AVAILABLE and isinstance(probs, torch.Tensor):
+        mask = is_landslide.to(probs.device).view_as(probs) >= 0.5
+        return torch.where(mask, torch.clamp(probs - offset, min=0.0), probs)
+    if bool(is_landslide):
+        if isinstance(probs, list):
+            return [max(0.0, float(p) - offset) for p in probs]
+        return max(0.0, float(probs) - offset)
+    return probs

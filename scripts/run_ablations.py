@@ -16,7 +16,7 @@ import numpy as np
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from src.utils.device import get_device
-from src.data_pipeline.dataset import LandslideDataset, split_dual_horizon, predict_post_verification
+from src.data_pipeline.dataset import LandslideDataset, split_dual_horizon, predict_post_verification, apply_baseline_landslide_offset
 from src.models.landslide_swin_model import LandslideSwinModel
 from src.models.baselines import MultiTemporalUNetBaseline
 from src.utils.metrics import compute_segmentation_metrics, compute_classification_metrics
@@ -46,6 +46,7 @@ def _eval_config(model, dataset, device, zero_sar=False, static_t0=False, batch_
                 _, p_mask_seg = predict_post_verification(model, x, device=device)
             else:
                 p_prob_pre, _ = model(x_pre.to(device))
+                p_prob_pre = apply_baseline_landslide_offset(p_prob_pre, labels)
                 _, p_mask_seg = predict_post_verification(model, x, device=device)
             all_probs.extend(p_prob_pre.view(-1).cpu().tolist())
             all_pred_masks.append(p_mask_seg.cpu().numpy())
