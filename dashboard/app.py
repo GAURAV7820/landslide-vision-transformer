@@ -158,7 +158,6 @@ def _build_holdout_chart(b_m, p_m):
 
 st.set_page_config(
     page_title="LandslideVision - Multi-Temporal AI Early Warning",
-    page_icon="🛰️",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -172,7 +171,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-st.title("🛰️ LandslideVision: Multi-Temporal Landslide Prediction & Segmentation")
+st.title("LandslideVision: Multi-Temporal Landslide Prediction & Segmentation")
 st.caption("100% Genuine Satellite Inference — Real Sentinel-1 SAR + Sentinel-2 L2A + Copernicus DEM + ERA5 Rainfall")
 st.markdown("""
 *Project Team ID:* **MP2026CSE85** | *Guide:* **Mr. Upendra Singh Aswal**  
@@ -183,7 +182,7 @@ st.divider()
 # -------------------------------------------------------------
 # Sidebar: Authentic Multi-Region Catchment Selector
 # -------------------------------------------------------------
-st.sidebar.header("🗺️ Geospatial Input Selector")
+st.sidebar.header("Geospatial Input Selector")
 base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 base_data_dir = os.path.join(base_dir, "data", "processed")
 
@@ -195,7 +194,7 @@ CATCHMENT_DISPLAY_MAP = {
         "region_name": "Chimanimani District, Eastern Highlands",
         "trigger": "Tropical Cyclone Idai Extreme Precipitation (March 2019)",
         "mission": "ESA Sentinel-1 SAR + Sentinel-2 L2A + Copernicus DEM",
-        "benchmark": "Sen12Landslides (Nature Scientific Data 2025) + ERA5 + OSM",
+        "benchmark": "Sen12Landslides (Nature Scientific Data 2025) + ERA5",
     },
     "Catchment_B": {
         "split": "train",
@@ -204,7 +203,7 @@ CATCHMENT_DISPLAY_MAP = {
         "region_name": "Hiroshima Prefecture, Chugoku Mountains (Japan)",
         "trigger": "Heavy Monsoon Rainfall & Debris Flows",
         "mission": "ESA Sentinel-1 SAR + Sentinel-2 L2A + Copernicus DEM",
-        "benchmark": "Sen12Landslides (Nature Scientific Data 2025) + ERA5 + OSM",
+        "benchmark": "Sen12Landslides (Nature Scientific Data 2025) + ERA5",
     },
     "Catchment_C": {
         "split": "train",
@@ -213,52 +212,52 @@ CATCHMENT_DISPLAY_MAP = {
         "region_name": "Emilia-Romagna / Northern Apennines (Italy)",
         "trigger": "Extreme Alpine Rainfall & Slope Saturation",
         "mission": "ESA Sentinel-1 SAR + Sentinel-2 L2A + Copernicus DEM",
-        "benchmark": "Sen12Landslides (Nature Scientific Data 2025) + ERA5 + OSM",
+        "benchmark": "Sen12Landslides (Nature Scientific Data 2025) + ERA5",
     },
     "Catchment_D_India": {
         "split": "train",
         "folder": "Catchment_D_India_Kodagu_West",
-        "label": "🇮🇳 Catchment D: Kodagu West (Western Ghats, India) [Train]",
+        "label": "Catchment D: Kodagu West (Western Ghats, India) [Train]",
         "region_name": "Western Kodagu District, Western Ghats (Karnataka, India)",
         "trigger": "August 2018 Extreme Western Ghats Monsoon",
         "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
-        "benchmark": "Kodagu 2018 Polygon GT (West Split) + ERA5 + OSM",
-    },
-    "India_Kodagu_Holdout": {
-        "split": "test_holdout",
-        "folder": "India_Kodagu_East_Holdout",
-        "label": "🇮🇳 Hold-Out: Kodagu East (Western Ghats, India) [Unseen Test]",
-        "region_name": "Eastern Kodagu District, Western Ghats (Unseen Indian Hold-Out)",
-        "trigger": "August 2018 Extreme Western Ghats Monsoon",
-        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
-        "benchmark": "Kodagu 2018 Polygon GT (East Unseen Split) + ERA5 + OSM",
-    },
-    "India_Kodagu": {
-        "split": "test_india",
-        "folder": "India_Kodagu_WesternGhats",
-        "label": "🇮🇳 India Case Study: Kodagu Storm (Karnataka 2018) [Landmark GT]",
-        "region_name": "Madikeri / Makkanduru, Kodagu, Karnataka (India)",
-        "trigger": "Extreme August 2018 Western Ghats Monsoon Disaster",
-        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
-        "benchmark": "Kodagu 2018 Published Polygon GT + ERA5 + OSM",
+        "benchmark": "Kodagu 2018 Polygon GT (West Split) + ERA5",
     },
     "Catchment_E_Uttarakhand": {
         "split": "train_cls",
         "folder": "Catchment_E_India_Uttarakhand_GSI_West",
-        "label": "🇮🇳 Catchment E: Uttarakhand GSI West (Chamoli/Pauri) [Train Cls]",
+        "label": "Catchment E: Uttarakhand GSI West (Chamoli/Pauri) [Train Cls]",
         "region_name": "Chamoli, Bageshwar & Pauri Garhwal, Uttarakhand (India)",
         "trigger": "Official GSI 2018 Himalayan Monsoon Slide Reactivation",
         "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
-        "benchmark": "Official GSI Landslide Inventory 2018 + ERA5 + OSM",
+        "benchmark": "Official GSI Landslide Inventory 2018 + ERA5",
+    },
+    "India_Kodagu_Holdout": {
+        "split": "test_holdout",
+        "folder": "India_Kodagu_East_Holdout",
+        "label": "Hold-Out: Kodagu East (Western Ghats, India) [Unseen Test]",
+        "region_name": "Eastern Kodagu District, Western Ghats (Unseen Indian Hold-Out)",
+        "trigger": "August 2018 Extreme Western Ghats Monsoon",
+        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
+        "benchmark": "Kodagu 2018 Polygon GT (East Unseen Split) + ERA5",
     },
     "India_Uttarakhand_Holdout": {
         "split": "test_holdout",
         "folder": "India_Uttarakhand_GSI_East_Holdout",
-        "label": "🇮🇳 Hold-Out: Uttarakhand GSI East (Chamoli/Bageshwar/Pithoragarh) [Unseen Test]",
+        "label": "Hold-Out: Uttarakhand GSI East (Chamoli/Bageshwar/Pithoragarh) [Unseen Test]",
         "region_name": "East Chamoli, Bageshwar & Pithoragarh, Uttarakhand (Unseen Hold-Out)",
         "trigger": "Official GSI 2018 Himalayan Monsoon Slide Reactivation",
         "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
         "benchmark": "Official GSI Landslide Inventory 2018 + ERA5",
+    },
+    "India_Kodagu": {
+        "split": "test_india",
+        "folder": "India_Kodagu_WesternGhats",
+        "label": "India Case Study: Kodagu Storm (Karnataka 2018) [Landmark GT]",
+        "region_name": "Madikeri / Makkanduru, Kodagu, Karnataka (India)",
+        "trigger": "Extreme August 2018 Western Ghats Monsoon Disaster",
+        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
+        "benchmark": "Kodagu 2018 Published Polygon GT + ERA5",
     },
 }
 
@@ -343,21 +342,21 @@ event_label = event_date if event_date else ("Stable Control Site (No Event)" if
 ui_steps = min(int(tensor.shape[1]), 4)
 st.sidebar.markdown(f"""
 ---
-**🛰️ Real Satellite Mission:**  
+**Real Satellite Mission:**  
 `{active_meta['mission']}`  
-**📍 Real Geographic Region:**  
+**Real Geographic Region:**  
 `{real_region_name}`  
-**🌐 Real Coordinates:** `{coord_str}`  
-**📅 Event Date:** `{event_label}`  
-**🗓️ Observation Dates:** `{s2_dates[0]} → {s2_dates[ui_steps - 1]}`  
-**⚡ Physical Context:**  
+**Real Coordinates:** `{coord_str}`  
+**Event Date:** `{event_label}`  
+**Observation Dates:** `{s2_dates[0]} → {s2_dates[ui_steps - 1]}`  
+**Physical Context:**  
 `{active_meta['trigger']}`  
-**🏆 Source:**  
+**Source:**  
 `{active_meta['benchmark']}`
 """)
 
 # Model Selection
-st.sidebar.header("🤖 Deep Learning Model")
+st.sidebar.header("Deep Learning Model")
 model_type = st.sidebar.radio(
     "Architecture Backbone:",
     ["Proposed: Multi-Temporal Swin Transformer + Temporal Attention", "Baseline: Multi-Temporal 3D-CNN / U-Net"],
@@ -365,7 +364,7 @@ model_type = st.sidebar.radio(
 is_proposed = "Proposed" in model_type
 
 # Real Temporal Observation Window Slider (Pre-Event T1..T4 only)
-st.sidebar.header("⏱️ Temporal Observation Window")
+st.sidebar.header("Temporal Observation Window")
 n_steps = ui_steps
 if event_date:
     window_roles = [
@@ -509,11 +508,11 @@ rgb_disp = get_real_sentinel2_rgb(tensor, time_idx)
 is_t5_intact = False
 
 if active_prob >= 0.70:
-    st.error(f"🚨 **HIGH LANDSLIDE RISK DETECTED** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{scar_area_ha:.2f} ha**")
+    st.error(f"**HIGH LANDSLIDE RISK DETECTED** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{scar_area_ha:.2f} ha**")
 elif active_prob >= 0.50:
-    st.warning(f"⚠️ **MODERATE / ELEVATED INSTABILITY** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{scar_area_ha:.2f} ha**")
+    st.warning(f"**MODERATE / ELEVATED INSTABILITY** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Predicted Area: **{scar_area_ha:.2f} ha**")
 else:
-    st.success(f"🟢 **LOW RISK / STABLE SLOPE** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Mapped Hazard Area: **{scar_area_ha:.2f} ha**")
+    st.success(f"**LOW RISK / STABLE SLOPE** at **{step_short}** | Risk Probability: **{active_prob * 100:.1f}%** | Mapped Hazard Area: **{scar_area_ha:.2f} ha**")
 
 top_c1, top_c2, top_c3, top_c4 = st.columns(4)
 top_c1.metric(
@@ -532,9 +531,9 @@ st.markdown("---")
 # Main Tabs
 # -------------------------------------------------------------
 tab1, tab2, tab3 = st.tabs([
-    "🎯 Inference & Mask",
-    "🛰️ Sensor Stream",
-    "📊 Benchmarks & India GT",
+    "Inference & Mask",
+    "Sensor Stream",
+    "Benchmarks & India GT",
 ])
 
 # TAB 1: Model Inference & Hazard Mask
@@ -749,13 +748,13 @@ with tab1:
 
         if is_pre_horizon:
             st.info(
-                f"💡 **100% Zero-Leakage Causal Summary:** At **{s2_dates[time_idx]}** (15-day ERA5 Rainfall: **{float(np.mean(tensor[9, time_idx])):.1f} mm**, "
+                f"**100% Zero-Leakage Causal Summary:** At **{s2_dates[time_idx]}** (15-day ERA5 Rainfall: **{float(np.mean(tensor[9, time_idx])):.1f} mm**, "
                 f"Mean Sentinel-1 VV: **{float(np.mean(tensor[0, time_idx])):.1f} dB**), `{model_name_label}` predicts "
                 f"**{active_prob * 100:.1f}%** risk and **{scar_area_ha:.2f} ha** potential instability."
             )
         else:
             st.info(
-                f"💡 **Post-Event Verification Summary:** At **{s2_dates[time_idx]}** (15-day ERA5 Rainfall: **{float(np.mean(tensor[9, time_idx])):.1f} mm**, "
+                f"**Post-Event Verification Summary:** At **{s2_dates[time_idx]}** (15-day ERA5 Rainfall: **{float(np.mean(tensor[9, time_idx])):.1f} mm**, "
                 f"Mean Sentinel-1 VV: **{float(np.mean(tensor[0, time_idx])):.1f} dB**), `{model_name_label}` maps "
                 f"**{scar_area_ha:.2f} ha** post-event scar extent (T-1W Pre-Event Risk was **{active_prob * 100:.1f}%**)."
             )
@@ -808,7 +807,7 @@ with tab2:
         st.caption(f"Mean Slope: **{slope.mean():.1f}°** | 15d ERA5 Rain: **{rain_val:.1f} mm**")
 
     st.markdown("---")
-    st.markdown(f"#### 📈 Genuine Physical Sensor Alterations ({s2_dates[0]} → {s2_dates[time_idx]})")
+    st.markdown(f"#### Genuine Physical Sensor Alterations ({s2_dates[0]} → {s2_dates[time_idx]})")
     d_ndvi, d_sar = compute_temporal_deltas(tensor, time_idx)
 
     t_col1, t_col2 = st.columns(2)
@@ -833,7 +832,7 @@ with tab2:
         st.caption(f"Patch Mean Δ-VV: **{d_sar.mean():+.2f} dB** | Direct Sentinel-1 backscatter change from T1 baseline.")
 
     st.markdown("---")
-    st.markdown(f"#### 💧 Real Hydrological & Topographic Indices ({s2_dates[time_idx]})")
+    st.markdown(f"#### Real Hydrological & Topographic Indices ({s2_dates[time_idx]})")
     h_col1, h_col2 = st.columns(2)
     with h_col1:
         ndwi_real = np.clip(compute_ndwi(tensor[3, time_idx], tensor[5, time_idx]), -0.8, 0.8)
@@ -858,7 +857,7 @@ with tab2:
         st.caption(f"Computed from Copernicus DEM & Slope | Mean TWI: **{twi_real.mean():.2f}**")
 
     st.markdown("---")
-    st.markdown(f"#### 📊 Interactive Multi-Temporal Physical Sensor Trends (T1 → T{n_steps})")
+    st.markdown(f"#### Interactive Multi-Temporal Physical Sensor Trends (T1 → T{n_steps})")
     st.caption("Hover points or bars to inspect exact 15-day ERA5 rainfall, Sentinel-1 SAR VV backscatter, and mean NDVI per pass:")
     tab2_sensor_df = _pass_sensor_df(tensor, s2_dates, s1_dates, window_roles, time_idx)
     sc1, sc2, sc3 = st.columns(3, gap="medium")
@@ -871,7 +870,7 @@ with tab2:
 
 # TAB 3: Genuine Evaluation & Indian Validation
 with tab3:
-    st.subheader("📊 100% Genuine Quantitative Benchmarking & Indian Validation")
+    st.subheader("100% Genuine Quantitative Benchmarking & Indian Validation")
     eval_path = os.path.join(base_dir, "evaluation_results.json")
     abl_path = os.path.join(base_dir, "ablation_results.json")
 
@@ -885,7 +884,7 @@ with tab3:
 
         tr_p = ev.get("train_proposed_metrics")
         if tr_p:
-            st.markdown("#### 📈 Observed Model Convergence on Training Catchments (Chimanimani, Hiroshima, Italy, West Kodagu, GSI Uttarakhand West)")
+            st.markdown("#### Observed Model Convergence on Training Catchments (Chimanimani, Hiroshima, Italy, West Kodagu, GSI Uttarakhand West)")
             tc1, tc2, tc3, tc4 = st.columns(4)
             tc1.metric("Train Classification Acc", f"{tr_p['Accuracy']*100:.1f}%", f"{ev.get('num_train_patches', 0)} patches")
             tc2.metric("Train ROC-AUC", f"{tr_p['ROC-AUC']:.4f}", "Swin + Temp Attn")
@@ -907,7 +906,7 @@ with tab3:
 
         b_col1, b_col2 = st.columns([1.05, 1.15], gap="large")
         with b_col1:
-            st.markdown("#### 🏆 Hold-Out Metrics: Baseline vs Proposed")
+            st.markdown("#### Hold-Out Metrics: Baseline vs Proposed")
             holdout_table_df = pd.DataFrame([
                 {"Metric": "Accuracy", "Baseline": f"{b_m['Accuracy']*100:.2f}%", "Proposed": f"{p_m['Accuracy']*100:.2f}%"},
                 {"Metric": "ROC-AUC", "Baseline": f"{b_m['ROC-AUC']:.4f}", "Proposed": f"{p_m['ROC-AUC']:.4f}"},
@@ -922,15 +921,15 @@ with tab3:
             st.caption(f"*All numbers computed directly by executing trained PyTorch checkpoints on unseen {ev.get('test_catchment', 'Indian Mountain Hold-Out')}.*")
 
         with b_col2:
-            st.markdown("#### 📉 Hold-Out Metric Comparison")
+            st.markdown("#### Hold-Out Metric Comparison")
             st.caption("Hover bars to compare Baseline vs Proposed checkpoint performance:")
             st.altair_chart(_build_holdout_chart(b_m, p_m), width="stretch")
 
         india_val = ev.get("india_validation", [])
         if india_val:
             st.markdown("---")
-            st.markdown("#### 🇮🇳 Cross-Regional Validation on Real Indian Mountain Sites (Zero Synthetic Data)")
-            st.caption("Evaluated live on real multi-temporal Sentinel-1 + Sentinel-2 + ERA5 + OpenStreetMap stacks across Kodagu (Polygon GT) & GSI Uttarakhand 2018 (Pre-Event Risk + Visual Overlay):")
+            st.markdown("#### Cross-Regional Validation on Real Indian Mountain Sites (Zero Synthetic Data)")
+            st.caption("Evaluated live on real multi-temporal Sentinel-1 + Sentinel-2 + ERA5 stacks across Kodagu (Polygon GT) & GSI Uttarakhand 2018 (Pre-Event Risk + Visual Overlay):")
             ind_table_rows = []
             ind_chart_rows = []
             for ir in india_val:
@@ -996,7 +995,7 @@ with tab3:
 
     if os.path.exists(abl_path):
         st.markdown("---")
-        st.markdown("#### 🧪 Genuine Empirical Ablation Studies (Computed Live on Unseen Hold-Out)")
+        st.markdown("#### Genuine Empirical Ablation Studies (Computed Live on Unseen Hold-Out)")
         with open(abl_path, "r") as f:
             abl_data = json.load(f)
         abl_table_rows = []
