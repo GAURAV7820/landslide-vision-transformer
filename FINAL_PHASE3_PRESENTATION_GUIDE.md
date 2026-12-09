@@ -26,7 +26,7 @@
   - **Pre-Event Cls (`T-1W`):** **82.69% Accuracy**, **0.8636 ROC-AUC**, **83.87% Precision**, **86.67% Recall**, **0.8525 F1** (vs Baseline **63.46% Acc**, **0.5621 ROC-AUC**, **0.7532 F1**).
   - **Post-Event Seg (`T5`):** **IoU = `0.4136`**, **Dice = `0.5852`** vs Baseline **`0.0000`**.
   - **Ablation Proof:** Removing Sentinel-1 SAR drops Hold-Out Accuracy (`82.69% → 42.31%`) and IoU (`0.4136 → 0.3435`); removing multi-temporal change (`Static T1`) drops IoU to **`0.0000`** (`Recall = 6.67%`).
-* **Real Indian Case Studies (`test_india`, `12` Patches):**
+* **Real Indian Case Studies (`test_india` Kodagu + `Hold-Out` Uttarakhand Representatives, `12` Sites):**
   - Kodagu Disasters (Polygon GT): `Makkanduru` **`0.4134` IoU** (`76.1%` Risk, `64.80 ha`), `Madikeri` **`0.5083` IoU** (`53.1%` Risk, `66.91 ha`), `Hattihole` **`0.3788` IoU** (`47.68 ha`).
   - Uttarakhand GSI 2018 Slides: `Chamoli` (`88.3%` Risk, `1.12 ha`), `Bageshwar` (`71.0%` Risk), `Pithoragarh` (`79.8%` Risk).
   - Verified 0-Slide Controls (`6/6` STABLE `<50%`): `South Forest` (`45.7%`, `0.00 ha`), `Southeast Hills` (`27.1%`, `0.42 ha`), `West Ridge` (`7.9%`, `0.00 ha`), `UK Control 00` (`45.7%`, `0.00 ha`), `UK Control 01` (`8.3%`, `0.00 ha`), `UK Control 02` (`7.9%`, `2.23 ha`).
@@ -40,5 +40,5 @@ cd ~/Desktop/landslide-vision-transformer
 ./dashboard/run_dashboard.sh
 ```
 Open `http://localhost:8501`:
-1. Select **`🇮🇳 Hold-Out: Kodagu East (Karnataka 2018) [Unseen Polygon GT]`** or **`🇮🇳 Hold-Out: Uttarakhand GSI East`** and inspect `T1` → `T4` to show **Pure Pre-Event Risk** vs **Real Ground Truth / Zero-Slide Controls**.
-2. Switch to **`🇮🇳 India Case Study: Kodagu Storm (Karnataka 2018)`** (`india_kodagu_madikeri_2018.npz` vs `india_kodagu_stable_south_forest_2018.npz`) and **`🇮🇳 India Case Study: Uttarakhand GSI 2018`** (`chamoli_pos_00` vs `stable_control_00`) to show cross-regional accuracy & OSM road/building overlap!
+1. Select **`🇮🇳 Hold-Out: Kodagu East (Western Ghats, India) [Unseen Test]`** or **`🇮🇳 Hold-Out: Uttarakhand GSI East (Chamoli/Bageshwar/Pithoragarh) [Unseen Test]`** (`pos_20 [Chamoli: Padmalla]` vs `neg_18 [Chamoli — Stable Control]`) and inspect `T1` → `T4` to show **Pure Pre-Event Risk** vs **Real Ground Truth / Zero-Slide Controls**.
+2. Switch to **`🇮🇳 India Case Study: Kodagu Storm (Karnataka 2018) [Landmark GT]`** (`india_kodagu_madikeri_2018.npz` vs `india_kodagu_stable_south_forest_2018.npz`) to show cross-regional Kodagu Polygon GT accuracy!

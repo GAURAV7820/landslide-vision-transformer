@@ -11,7 +11,6 @@ real 15-day cumulative ERA5 rainfall, and real OpenStreetMap roads & buildings f
 2. Official Geological Survey of India (GSI) 2018 Uttarakhand Inventory (Chamoli, Bageshwar, Pauri, Pithoragarh):
    - West Uttarakhand: train_cls/Catchment_E_India_Uttarakhand_GSI_West (24 patches: 12 pos + 12 neg)
    - East Uttarakhand: test_holdout/India_Uttarakhand_GSI_East_Holdout (24 unseen patches: 12 pos + 12 neg)
-   - 6 Showcase sites: test_india/India_Uttarakhand_GSI_2018
 """
 import io
 import json
@@ -647,7 +646,6 @@ def ingest_uttarakhand_gsi_2018(processed_dir="./data/processed"):
     os.makedirs(tr_cls_dir, exist_ok=True)
     os.makedirs(ho_dir, exist_ok=True)
     saved = 0
-    east_pos, east_neg = [], []
     for idx, (clon, lbl, pid, bb, gt_ref, dist) in enumerate(samples):
         split_dir = tr_cls_dir if idx < len(samples) // 2 else ho_dir
         cname = "Catchment_E_India_Uttarakhand_GSI_West" if idx < len(samples) // 2 else "India_Uttarakhand_GSI_East_Holdout"
@@ -655,36 +653,6 @@ def ingest_uttarakhand_gsi_2018(processed_dir="./data/processed"):
         reg = [round(clon - 0.15, 2), round(clat - 0.15, 2), round(clon + 0.15, 2), round(clat + 0.15, 2)]
         if _build_and_save_patch(split_dir, pid, cname, bb, GSI_UK_2018_WINDOWS, "2018-08-20" if lbl > 0.5 else "", None, gt_ref, f"gsi_uk_{idx}", reg, has_gt=False, fixed_label=lbl):
             saved += 1
-            if idx >= len(samples) // 2:
-                (east_pos if lbl > 0.5 else east_neg).append((os.path.join(ho_dir, f"{pid}.npz"), dist))
-
-    live_dir = os.path.join(processed_dir, "test_india", "India_Uttarakhand_GSI_2018")
-    os.makedirs(live_dir, exist_ok=True)
-    if east_pos and east_neg:
-        seen_d, chosen_p = set(), []
-        for fp, dist in east_pos:
-            if dist not in seen_d:
-                seen_d.add(dist)
-                chosen_p.append((fp, dist))
-        for fp, dist in east_pos:
-            if len(chosen_p) >= 3:
-                break
-            if all(fp != x[0] for x in chosen_p):
-                chosen_p.append((fp, dist))
-        for i, (fp, dist) in enumerate(chosen_p[:3]):
-            d = np.load(fp, allow_pickle=True)
-            pl = {k: d[k] for k in d.files}
-            mt = json.loads(str(d["metadata_json"]))
-            mt["catchment"] = "India_Uttarakhand_GSI_2018"
-            pl["metadata_json"] = np.array(json.dumps(mt))
-            np.savez_compressed(os.path.join(live_dir, f"india_uk_gsi_{dist.lower().replace(' ', '_')}_pos_{i:02d}_2018.npz"), **pl)
-        for out_i, src_idx in enumerate(np.linspace(0, len(east_neg) - 1, min(3, len(east_neg)), dtype=int)):
-            d = np.load(east_neg[int(src_idx)][0], allow_pickle=True)
-            pl = {k: d[k] for k in d.files}
-            mt = json.loads(str(d["metadata_json"]))
-            mt["catchment"] = "India_Uttarakhand_GSI_2018"
-            pl["metadata_json"] = np.array(json.dumps(mt))
-            np.savez_compressed(os.path.join(live_dir, f"india_uk_gsi_stable_control_{out_i:02d}_2018.npz"), **pl)
     return saved
 
 

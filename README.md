@@ -20,7 +20,7 @@ This project delivers an end-to-end **Multi-Temporal Satellite Deep Learning Ear
    - **Training (`train`: `252` patches):** Catchment A (`Chimanimani`: 70), Catchment B (`Hiroshima`: 72), Catchment C (`Italy`: 70), Catchment D (`India_Kodagu_West`: 40 polygon-GT patches).
    - **Pre-Event Risk Calibration (`train_cls`: `24` patches):** Catchment E (`India_Uttarakhand_GSI_West`: 12 GSI slides + 12 stable controls).
    - **Unseen Indian Geographic Hold-Out (`test_holdout`: `52` patches):** `India_Kodagu_East_Holdout` (`28` Polygon-GT patches: 18 pos + 10 neg) + `India_Uttarakhand_GSI_East_Holdout` (`24` GSI patches: 12 pos + 12 neg).
-3. **Cross-Regional Indian Case Studies (`test_india`: `12` Patches — Kodagu Western Ghats + GSI Uttarakhand 2018):**
+3. **Cross-Regional Indian Landmark Case Studies (`test_india`: `6` Unique Kodagu Patches + `6` Representative Uttarakhand East Sites):**
    - Multi-temporal Sentinel-1 RTC + Sentinel-2 L2A + Copernicus DEM + ERA5 + Real OSM stacks fetched via **Microsoft Planetary Computer STAC API**:
      - **Kodagu 2018 Storm (`6` patches):** `Madikeri`, `Makkanduru`, `Hattihole` paired with `Landslide_polygons.shp` ground truth (`217` polygons) + `3` verified 0-slide controls.
      - **Uttarakhand GSI 2018 (`6` patches):** `Bageshwar`, `Chamoli`, `Pithoragarh` Official GSI 2018 GPS events + `3` verified 0-slide mountain controls.
@@ -41,7 +41,7 @@ landslide-vision-transformer/
 │       ├── train/                  # Catchments A, B, C, D (Kodagu West) [252 patches]
 │       ├── train_cls/              # Catchment E: India Uttarakhand GSI West [24 patches]
 │       ├── test_holdout/           # Unseen East Kodagu Polygon GT (28) + Uttarakhand East GSI (24) [52 patches]
-│       └── test_india/             # India_Kodagu_WesternGhats (6) + India_Uttarakhand_GSI_2018 (6) [12 patches]
+│       └── test_india/             # India_Kodagu_WesternGhats [6 unique showcase patches]
 ├── checkpoints/
 │   ├── proposed_best.pth           # Trained Dual-Horizon Swin-T checkpoint (fp16 state)
 │   └── baseline_best.pth           # Trained Dual-Horizon 3D-CNN / U-Net checkpoint

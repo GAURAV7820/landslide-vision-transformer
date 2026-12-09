@@ -84,6 +84,18 @@ def _evaluate_model_horizon(model, dataset, device, prefix_t=3, horizon="pre", b
 def _evaluate_india_sites(model, data_dir, device):
     import torch
     india_files = sorted(glob.glob(os.path.join(data_dir, "test_india", "*", "*.npz")))
+    uk_rep_names = [
+        "india_uk_gsi_pos_07.npz",
+        "india_uk_gsi_pos_20.npz",
+        "india_uk_gsi_pos_16.npz",
+        "india_uk_gsi_neg_18.npz",
+        "india_uk_gsi_neg_22.npz",
+        "india_uk_gsi_neg_16.npz",
+    ]
+    for fn in uk_rep_names:
+        fp_ho = os.path.join(data_dir, "test_holdout", "India_Uttarakhand_GSI_East_Holdout", fn)
+        if os.path.exists(fp_ho):
+            india_files.append(fp_ho)
     results = []
     if not india_files:
         return results

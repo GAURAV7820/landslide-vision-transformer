@@ -258,16 +258,7 @@ CATCHMENT_DISPLAY_MAP = {
         "region_name": "East Chamoli, Bageshwar & Pithoragarh, Uttarakhand (Unseen Hold-Out)",
         "trigger": "Official GSI 2018 Himalayan Monsoon Slide Reactivation",
         "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
-        "benchmark": "Official GSI Landslide Inventory 2018 + ERA5 + OSM",
-    },
-    "India_Uttarakhand": {
-        "split": "test_india",
-        "folder": "India_Uttarakhand_GSI_2018",
-        "label": "🇮🇳 India Case Study: Uttarakhand GSI 2018 (Chamoli/Bageshwar/Pithoragarh)",
-        "region_name": "Chamoli, Bageshwar & Pithoragarh, Uttarakhand (India)",
-        "trigger": "Official GSI 2018 Himalayan Monsoon Slide Reactivation",
-        "mission": "Planetary Computer Sentinel-1 RTC + Sentinel-2 L2A + COP-DEM",
-        "benchmark": "Official GSI Landslide Inventory 2018 + ERA5 + OSM",
+        "benchmark": "Official GSI Landslide Inventory 2018 + ERA5",
     },
 }
 
@@ -301,8 +292,15 @@ for idx_f, fp_opt in enumerate(available_files):
             lbl_opt = float(d_opt["label"])
             has_gt_opt = bool(d_opt["has_gt_mask"]) if "has_gt_mask" in d_opt else (lbl_opt >= 0.0)
             px_opt = int((d_opt["mask"] > 0.5).sum()) if has_gt_opt else 0
+            meta_opt = json.loads(str(d_opt["metadata_json"])) if "metadata_json" in d_opt else {}
         if not has_gt_opt:
-            patch_tags[pname] = f"{pname} [Validation Site]"
+            gt_ref_opt = str(meta_opt.get("gt_reference", ""))
+            if "(" in gt_ref_opt and ")" in gt_ref_opt:
+                inner = gt_ref_opt.split("(", 1)[1].rsplit(")", 1)[0].split(",")[0].strip()
+                role_tag = "GSI Slide" if lbl_opt >= 0.5 else "Stable Control"
+                patch_tags[pname] = f"{pname} [{inner} — {role_tag}]"
+            else:
+                patch_tags[pname] = f"{pname} [{'GSI Slide' if lbl_opt >= 0.5 else 'Stable Control'}]"
         elif lbl_opt >= 0.5:
             patch_tags[pname] = f"{pname} [Landslide Scar — {px_opt} px]"
             if best_vis_px < 1000 and px_opt > best_vis_px:
@@ -941,13 +939,18 @@ with tab3:
                 risk_pct = round(float(ir["predicted_risk_prob"]) * 100.0, 1)
                 pid_raw = ir.get("patch_id", ir["catchment"])
                 region_tag = "Uttarakhand" if "uk_gsi" in pid_raw or "Uttarakhand" in ir.get("catchment", "") else "Kodagu"
-                raw_name = (
-                    pid_raw.replace("india_kodagu_", "Kodagu: ")
-                    .replace("india_uk_gsi_", "UK GSI: ")
-                    .replace("_2018.npz", "")
-                    .replace("_", " ")
-                    .title()
-                )
+                gt_ref_val = str(ir.get("ground_truth_ref", ""))
+                if region_tag == "Uttarakhand" and "(" in gt_ref_val and ")" in gt_ref_val:
+                    inner = gt_ref_val.split("(", 1)[1].rsplit(")", 1)[0].split(",")[0].strip()
+                    raw_name = f"UK GSI: {inner}"
+                else:
+                    raw_name = (
+                        pid_raw.replace("india_kodagu_", "Kodagu: ")
+                        .replace("india_uk_gsi_", "UK GSI: ")
+                        .replace("_2018.npz", "")
+                        .replace("_", " ")
+                        .title()
+                    )
                 is_pos = (ir.get("ground_truth_label") == 1) if ("ground_truth_label" in ir and ir["ground_truth_label"] is not None) else ((ir.get("gt_scar_px") or 0) > 0)
                 gt_badge = ("GT Scar" if ir.get("has_gt_mask") else "GSI Slide") if is_pos else "Stable"
                 site_lbl = f"{raw_name} ({gt_badge})"

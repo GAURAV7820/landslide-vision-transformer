@@ -344,8 +344,8 @@
             "osm_roads_blocked_km": 0.0
         },
         {
-            "patch_id": "india_uk_gsi_bageshwar_pos_01_2018.npz",
-            "catchment": "India_Uttarakhand_GSI_2018",
+            "patch_id": "india_uk_gsi_pos_07.npz",
+            "catchment": "India_Uttarakhand_GSI_East_Holdout",
             "dates": [
                 "2018-02-21",
                 "2018-05-22",
@@ -373,8 +373,8 @@
             "osm_roads_blocked_km": 0.0
         },
         {
-            "patch_id": "india_uk_gsi_chamoli_pos_00_2018.npz",
-            "catchment": "India_Uttarakhand_GSI_2018",
+            "patch_id": "india_uk_gsi_pos_20.npz",
+            "catchment": "India_Uttarakhand_GSI_East_Holdout",
             "dates": [
                 "2018-02-26",
                 "2018-05-22",
@@ -402,8 +402,8 @@
             "osm_roads_blocked_km": 0.0
         },
         {
-            "patch_id": "india_uk_gsi_pithoragarh_pos_02_2018.npz",
-            "catchment": "India_Uttarakhand_GSI_2018",
+            "patch_id": "india_uk_gsi_pos_16.npz",
+            "catchment": "India_Uttarakhand_GSI_East_Holdout",
             "dates": [
                 "2018-02-21",
                 "2018-05-22",
@@ -431,8 +431,8 @@
             "osm_roads_blocked_km": 0.0
         },
         {
-            "patch_id": "india_uk_gsi_stable_control_00_2018.npz",
-            "catchment": "India_Uttarakhand_GSI_2018",
+            "patch_id": "india_uk_gsi_neg_18.npz",
+            "catchment": "India_Uttarakhand_GSI_East_Holdout",
             "dates": [
                 "2018-02-21",
                 "2018-05-22",
@@ -460,8 +460,8 @@
             "osm_roads_blocked_km": 0.0
         },
         {
-            "patch_id": "india_uk_gsi_stable_control_01_2018.npz",
-            "catchment": "India_Uttarakhand_GSI_2018",
+            "patch_id": "india_uk_gsi_neg_22.npz",
+            "catchment": "India_Uttarakhand_GSI_East_Holdout",
             "dates": [
                 "2018-02-26",
                 "2018-05-22",
@@ -489,8 +489,8 @@
             "osm_roads_blocked_km": 0.0
         },
         {
-            "patch_id": "india_uk_gsi_stable_control_02_2018.npz",
-            "catchment": "India_Uttarakhand_GSI_2018",
+            "patch_id": "india_uk_gsi_neg_16.npz",
+            "catchment": "India_Uttarakhand_GSI_East_Holdout",
             "dates": [
                 "2018-02-26",
                 "2018-05-22",
