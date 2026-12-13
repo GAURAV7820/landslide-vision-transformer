@@ -2,7 +2,7 @@
 100% Real Indian Mountain Multi-Temporal Ingestion
 (Microsoft Planetary Computer STAC + Open-Meteo ERA5 + OpenStreetMap API)
 
-Downloads REAL 5-window multi-temporal satellite stacks (Sentinel-1 SAR RTC + Sentinel-2 L2A + Copernicus DEM),
+Downloads REAL 4-window multi-temporal satellite stacks (Sentinel-1 SAR RTC + Sentinel-2 L2A + Copernicus DEM),
 real 15-day cumulative ERA5 rainfall, and real OpenStreetMap roads & buildings for Indian mountain regions:
 1. Kodagu District, Western Ghats (Karnataka - August 2018 Monsoon Storm, 217 verified polygons):
    - West Kodagu (lon <= 75.705): train/Catchment_D_India_Kodagu_West (40 patches: 22 pos + 18 neg)

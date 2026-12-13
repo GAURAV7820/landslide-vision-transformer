@@ -900,14 +900,9 @@ with tab3:
         win_map = ev.get("window_metrics", {})
         cur_w = win_map.get(str(time_idx), {"baseline": ev["baseline_metrics"], "proposed": ev["proposed_metrics"]})
 
-        bench_scope = st.radio(
-            "Benchmark Evaluation View:",
-            ["Dual-Horizon Final (Pre-Event T-1W Cls + Post-Event T5 Seg)", "Causal Window Evaluation (Adapts to Time Slider)"],
-            horizontal=True,
-        )
-        use_cur = "Causal Window" in bench_scope
-        b_m = cur_w["baseline"] if use_cur else ev["baseline_metrics"]
-        p_m = cur_w["proposed"] if use_cur else ev["proposed_metrics"]
+        st.caption("Benchmark Evaluation View: **Causal Window Evaluation (Adapts to Time Slider)**")
+        b_m = cur_w["baseline"]
+        p_m = cur_w["proposed"]
 
         b_col1, b_col2 = st.columns([1.05, 1.15], gap="large")
         with b_col1:

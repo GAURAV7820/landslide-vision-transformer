@@ -116,8 +116,7 @@ def _pick_five_horizon_indices(s2_file, s2_dates):
     """
     Selects 5 chronological observation indices with ZERO future leakage:
       0..3 (T-6M, T-3M, T-1M, T-1W): STRICTLY < event_date when event_date is known
-      4    (Post-Event Verification): >= event_date (final post-disaster frame)
-    On negative control sites (no event_date), spreads 5 cloud-best passes across the sequence.
+    On negative control sites (no event_date), spreads 4 cloud-best passes across the sequence.
     """
     scl = s2_file["SCL"][:]
     n_tot = scl.shape[0]
